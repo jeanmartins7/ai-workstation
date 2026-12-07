@@ -1,10 +1,15 @@
-# Configuração do gitleaks (CI e local: gitleaks git .)
+# Configuração do gitleaks (CI e local: gitleaks git . --config .gitleaks.toml)
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Segredos falsos usados nos testes de redação de logs"
+description = "Segredos falsos de testes e exemplos de documentação"
+# Testes de redação de logs usam tokens falsos (ghp_aaaa…, AKIAABCD…, sk-ant-abcd…)
 paths = [
   '''tests/unit/test_core\.sh''',
   '''tests/integration/test_cli\.sh''',
+]
+# Exemplo didático da skill k8s-troubleshooter: base64 de "mySecretPassword"
+regexes = [
+  '''bXlTZWNyZXRQYXNzd29yZA==''',
 ]

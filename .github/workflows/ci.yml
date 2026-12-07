@@ -1,0 +1,78 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: bash -n
+        run: make syntax
+      - name: shellcheck
+        run: |
+          docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.12.0 -x -S warning \
+            bin/aiws bootstrap.sh install.sh lib/*.sh lib/pkg/*.sh installers/*/*.sh assets/*.sh \
+            tests/*.sh tests/*/*.sh tests/fixtures/bin/*
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
+      - name: Catálogo
+        run: bin/aiws validate
+
+  secrets:
+    name: Segredos (gitleaks)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: gitleaks (histórico completo)
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 \
+            git /repo --config /repo/.gitleaks.toml --redact --no-banner --exit-code 1
+
+  test:
+    name: Testes (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["archlinux:latest", "debian:stable", "ubuntu:24.04", "fedora:latest"]
+    container:
+      image: ${{ matrix.image }}
+    steps:
+      - name: Dependências de teste
+        run: |
+          . /etc/os-release
+          case " $ID $ID_LIKE " in
+            *" arch "*)   pacman -Syu --noconfirm --needed bash make git python diffutils findutils which sudo ;;
+            *" debian "*) apt-get update && apt-get install -y --no-install-recommends bash make git python3 ca-certificates diffutils findutils sudo ;;
+            *" fedora "*) dnf install -y bash make git python3 diffutils findutils which sudo ;;
+            *) echo "imagem não suportada: $ID"; exit 1 ;;
+          esac
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # O aiws recusa root: os testes rodam como usuário comum
+      - name: Usuário de teste
+        run: |
+          useradd -m ci
+          chown -R ci: "$GITHUB_WORKSPACE"
+          git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      - name: make test
+        run: su ci -c "cd '$GITHUB_WORKSPACE' && make test"
