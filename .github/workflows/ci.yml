@@ -62,7 +62,7 @@ jobs:
           case " $ID $ID_LIKE " in
             *" arch "*)   pacman -Syu --noconfirm --needed bash make git python diffutils findutils which sudo ;;
             *" debian "*) apt-get update && apt-get install -y --no-install-recommends bash make git python3 ca-certificates diffutils findutils sudo ;;
-            *" fedora "*) dnf install -y bash make git python3 diffutils findutils which sudo ;;
+            *" fedora "*) dnf install -y bash make git python3 diffutils findutils which sudo util-linux ;;
             *) echo "imagem não suportada: $ID"; exit 1 ;;
           esac
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
