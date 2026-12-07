@@ -1,0 +1,7 @@
+# Configuração do shellcheck (make lint e CI).
+# SC2034: as bibliotecas compartilham globais entre arquivos (AIWS_T, AIWS_RESULT,
+#         AIWS_SEL_*); o shellcheck analisa um arquivo por vez e as vê como não usadas.
+# SC2088: '~' entre aspas é proposital: são caminhos exibidos ou expandidos pelo
+#         próprio aiws (_expand_home), nunca pelo shell.
+disable=SC2034,SC2088
+external-sources=true

@@ -1,0 +1,4 @@
+# Testes: além das regras da raiz, as chaves de arrays associativos dos fixtures
+# ([node]=ok) disparam SC2154 como se fossem variáveis.
+disable=SC2034,SC2088,SC2154
+external-sources=true

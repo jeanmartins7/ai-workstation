@@ -39,7 +39,7 @@ done
 command -v aws >/dev/null 2>&1 || { msg "AWS CLI ('aws') não encontrada no PATH"; exit 127; }
 [[ "$LIST" == 1 ]] && { aws configure list-profiles; exit 0; }
 
-if ! aws configure list-profiles 2>/dev/null | grep -qxF "$PROFILE"; then
+if ! grep -qxF "$PROFILE" < <(aws configure list-profiles 2>/dev/null); then
     msg "perfil '$PROFILE' não existe em ~/.aws/config (veja --list ou 'aws configure sso')"
     exit 1
 fi

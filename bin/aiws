@@ -341,7 +341,7 @@ cmd_doctor() {
         local prefix; prefix=$(npm prefix -g 2>/dev/null)
         if [[ -w "$prefix" || -w "$prefix/lib/node_modules" ]]; then log_ok "npm prefix gravável pelo usuário: $prefix"
         else log_error "npm prefix não gravável ($prefix) — não use sudo; use o Node do NVM"; issues=$((issues + 1)); fi
-        if [[ -d "$HOME/.npm" ]] && find "$HOME/.npm" -maxdepth 2 -user root -print -quit 2>/dev/null | grep -q .; then
+        if [[ -d "$HOME/.npm" && -n "$(find "$HOME/.npm" -maxdepth 2 -user root -print -quit 2>/dev/null)" ]]; then
             log_error "Há arquivos de root em ~/.npm (sinal de 'sudo npm'). Corrija com: sudo chown -R $USER: ~/.npm"
             issues=$((issues + 1))
         fi

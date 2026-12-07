@@ -11,7 +11,9 @@ _AIWS_REPORTING_LOADED=1
 aiws_print_list() {
     local remote="${1:-0}" id st ver avail cat last=""
     shift || true
+    # shellcheck disable=SC2190 # 'ids' é indexado; o SC confunde com um homônimo associativo
     local -a ids=("$@")
+    # shellcheck disable=SC2190
     ((${#ids[@]})) || ids=("${AIWS_TOOL_IDS[@]}")
     aiws_detect_parallel "${ids[@]}"
     printf '%s%-22s %-13s %-13s %-14s %-12s %-12s %s%s\n' "$C_BOLD" ID ESTADO MÉTODO INSTALADA DISPONÍVEL PRIORIDADE "ARCH" "$C_NC"
