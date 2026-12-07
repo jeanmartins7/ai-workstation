@@ -1,5 +1,7 @@
 # AI Workstation (`aiws`)
 
+[![CI](https://github.com/jeanmartins7/ai-workstation/actions/workflows/ci.yml/badge.svg)](https://github.com/jeanmartins7/ai-workstation/actions/workflows/ci.yml)
+
 Bootstrap idempotente e auditável que transforma uma instalação Linux existente (Arch, Debian/Ubuntu ou Fedora)
 em uma estação de desenvolvimento assistido por IA: agentes de programação (Claude Code,
 Codex, Gemini, OpenCode, Copilot, Cursor, Antigravity, Kimi, Devin, Kiro), IDEs, Spec Kit,
@@ -10,10 +12,24 @@ não conhece nenhuma ferramenta específica.
 
 ## Início rápido
 
+Pela release (tarball conferido por SHA-256, instalado em `~/.local/share/aiws`, sem root):
+
+```bash
+curl -fsSLO https://github.com/jeanmartins7/ai-workstation/releases/latest/download/install.sh
+less install.sh && bash install.sh
+```
+
+Ou pelo repositório:
+
 ```bash
 git clone https://github.com/jeanmartins7/ai-workstation.git
 cd ai-workstation
 ./bootstrap.sh                          # link ~/.local/bin/aiws + verificação de pré-requisitos
+```
+
+Depois:
+
+```bash
 aiws list                               # o que existe e o que já está instalado
 aiws install --profile core --dry-run   # plano, sem alterar nada
 aiws install --profile core             # instala, confirmando cada etapa sensível

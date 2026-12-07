@@ -1,0 +1,66 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+      - "v[0-9]+.[0-9]+.[0-9]+-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    name: Publicar release
+    needs: ci
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Conferir versão
+        run: |
+          ver="${GITHUB_REF_NAME#v}"
+          for f in bin/aiws lib/core.sh; do
+            v=$(sed -n 's/^AIWS_VERSION="\(.*\)"$/\1/p' "$f")
+            if [[ "$v" != "$ver" ]]; then
+              echo "::error file=$f::AIWS_VERSION=$v difere da tag $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+          echo "VERSION=$ver" >>"$GITHUB_ENV"
+
+      - name: Empacotar
+        run: |
+          mkdir dist
+          git archive --format=tar.gz --prefix="aiws-$VERSION/" -o "dist/aiws-$VERSION.tar.gz" "$GITHUB_SHA"
+          cp install.sh dist/
+          (cd dist && sha256sum "aiws-$VERSION.tar.gz" install.sh >SHA256SUMS && cat SHA256SUMS)
+
+      - name: Atestar proveniência
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/aiws-*.tar.gz
+            dist/install.sh
+
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pre=()
+          [[ "$VERSION" == *-* ]] && pre=(--prerelease)
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --repo "$GITHUB_REPOSITORY" --title "aiws $VERSION" --generate-notes --verify-tag "${pre[@]}"

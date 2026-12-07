@@ -1,0 +1,5 @@
+# Fora do tarball da release (git archive)
+/.github          export-ignore
+/.gitleaks.toml   export-ignore
+/.gitattributes   export-ignore
+/.editorconfig    export-ignore
