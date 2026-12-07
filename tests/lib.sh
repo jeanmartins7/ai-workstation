@@ -19,7 +19,7 @@ assert_no_file() { [[ ! -e "$1" ]] || fail "arquivo não deveria existir: $1"; }
 # Carrega as bibliotecas do aiws no processo de teste
 load_libs() {
     local f
-    for f in common detection catalog downloads adapters reporting discovery ui; do
+    for f in common distro detection catalog downloads adapters reporting discovery ui; do
         # shellcheck disable=SC1090
         source "$AIWS_ROOT/lib/$f.sh"
     done
@@ -36,6 +36,9 @@ sandbox() {
     : >"$STUB_LOG"
     export PATH="$TESTS_DIR/fixtures/bin:/usr/bin:/bin"
     export FAKE_NODE_VERSION="${FAKE_NODE_VERSION:-22.11.0}"
+    # Distro determinística: os testes usam os stubs do pacman, salvo override explícito
+    export AIWS_DISTRO="${AIWS_DISTRO:-arch}"
+    if declare -F aiws_distro_init >/dev/null; then aiws_distro_init; fi
     trap 'rm -rf "$SANDBOX"' EXIT
 }
 

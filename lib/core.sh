@@ -111,7 +111,7 @@ run_sudo() {
 
 require_not_root() {
     if [[ $EUID -eq 0 ]]; then
-        die "Não execute o aiws como root. Ele solicita sudo apenas para operações do pacman."
+        die "Não execute o aiws como root. Ele solicita sudo apenas para o gerenciador de pacotes do sistema."
     fi
 }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 # ==============================================================================
-# aiws - adaptadores de instalação (pacman, AUR, npm, pipx, uv, scripts de
+# aiws - adaptadores de instalação (pacotes do sistema, npm, pipx, uv, scripts de
 # fornecedor, plugins do Claude Code, assets do repositório e instaladores custom)
 #
 # Contrato de cada adaptador:
@@ -27,90 +27,72 @@ _record_install() {
     [[ "$AIWS_DRY_RUN" == 1 ]] && return 0
     mkdir -p "$(aiws_state_dir)"
     printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -Is)" "$id" "${AIWS_T[$id.method]:-}" \
-        "${AIWS_T[$id.package]:-}" "${ver:-?}" "${AIWS_T[$id.source]:-}" >>"$(aiws_state_dir)/installs.tsv"
+        "${AIWS_T[$id.package]:-${_SYS_PKGS[*]:-}}" "${ver:-?}" "${AIWS_T[$id.source]:-}" >>"$(aiws_state_dir)/installs.tsv"
 }
 
-# ------------------------------------------------------------------ pacman / AUR
-_pacman_installed() {
-    local v
-    v=$(pacman -Q "${AIWS_T[$1.package]:-}" 2>/dev/null) || return 1
-    AIWS_DET_VER="${v##* }"
-}
-_aur_installed() { _pacman_installed "$1"; }
-_arch_installed() { _pacman_installed "$1"; }
-
-_pacman_in_repos() { pacman -Si "$1" >/dev/null 2>&1; }
-
-_pacman_available() { pacman -Si "${AIWS_T[$1.package]:-}" 2>/dev/null | awk -F': *' '/^Version/{print $2; exit}'; }
-_aur_available() {
-    aiws_fetch "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=${AIWS_T[$1.package]:-}" 2>/dev/null |
-        python3 -c 'import json,sys; r=json.load(sys.stdin)["results"]; print(r[0]["Version"] if r else "")' 2>/dev/null
-}
-_arch_available() {
-    if _pacman_in_repos "${AIWS_T[$1.package]:-}"; then _pacman_available "$1"; else _aur_available "$1"; fi
-}
-
-_pacman_install() {
-    local id="$1" pkg; pkg=${AIWS_T[$id.package]:-}
-    _pacman_in_repos "$pkg" || { log_error "$pkg não está nos repositórios sincronizados"; return 1; }
-    # Pendências de atualização = risco de atualização parcial. Nunca rodamos -Sy.
-    if aiws_has checkupdates && [[ -n "$(checkupdates 2>/dev/null | head -n1)" ]]; then
-        log_warn "Há atualizações pendentes no sistema. Instalar pacotes novos sobre uma base desatualizada"
-        log_warn "pode causar atualização parcial. Recomendado: 'sudo pacman -Syu' antes."
-        aiws_confirm "Instalar $pkg mesmo assim (pacman -S --needed, sem -y)?" review || return 2
-    fi
-    log_info "Pacote oficial: $pkg (repo: $(pacman -Si "$pkg" | awk -F': *' '/^Repository/{print $2; exit}'))"
-    aiws_confirm "Executar: sudo pacman -S --needed $pkg ?" safe || return 2
-    local -a extra=()
-    [[ "$AIWS_YES" == 1 ]] && extra=(--noconfirm)
-    aiws_run sudo pacman -S --needed "${extra[@]}" "$pkg"
-}
-
-_aur_helper() { if aiws_has paru; then echo paru; elif aiws_has yay; then echo yay; fi; }
-
-_aur_install() {
-    local id="$1" pkg helper info url
-    pkg=${AIWS_T[$id.package]:-}
-    helper=$(_aur_helper)
-    url="https://aur.archlinux.org/packages/$pkg"
-    info=$(aiws_fetch "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=$pkg" 2>/dev/null |
-        python3 -c 'import json,sys,datetime
-r=json.load(sys.stdin)["results"]
-if not r: sys.exit(1)
-r=r[0]; t=lambda x: datetime.datetime.fromtimestamp(x).date() if x else "-"
-print("versão={} mantenedor={} votos={} atualizado={} desatualizado={} upstream={}".format(
-    r["Version"], r.get("Maintainer") or "ÓRFÃO", r["NumVotes"], t(r["LastModified"]), t(r.get("OutOfDate")), r.get("URL")))' 2>/dev/null) ||
-        { log_error "Pacote AUR '$pkg' não encontrado"; return 1; }
-    log_warn "AUR é mantido pela comunidade e é potencialmente não confiável: $url"
-    log_info "$info"
-    if [[ -z "$helper" ]]; then
-        log_warn "Nenhum AUR helper (paru/yay). Instalação manual sem privilégios:"
-        log_warn "  git clone https://aur.archlinux.org/$pkg.git && cd $pkg && less PKGBUILD && makepkg -si"
-        return 2
-    fi
-    if [[ "$AIWS_DRY_RUN" != 1 && "$AIWS_NON_INTERACTIVE" != 1 && -t 0 ]]; then
-        local tmp; tmp=$(mktemp)
-        if aiws_download "https://aur.archlinux.org/cgit/aur.git/plain/PKGBUILD?h=$pkg" "$tmp"; then
-            log_info "Revise o PKGBUILD (fontes, checksums, comandos). Feche o pager para continuar."
-            "${PAGER:-less}" "$tmp" || true
+# ------------------------------------------------------------------ pacotes do sistema
+# method = system: pkg_arch / pkg_debian / pkg_fedora (lista separada por espaço) e,
+# no Arch, pkg_aur. O backend da distro fica em lib/pkg/<família>.sh.
+# _system_resolve define _SYS_SRC (repo|aur) e _SYS_PKGS; 1 = sem pacote para esta distro.
+_SYS_SRC=""
+declare -ga _SYS_PKGS=()
+_system_resolve() {
+    local id="$1" fam=${AIWS_DISTRO_FAMILY:-unsupported}
+    _SYS_SRC=""; _SYS_PKGS=()
+    aiws_system_has_pkg "$id" || return 1
+    if [[ -n "${AIWS_T[$id.pkg_$fam]:-}" ]]; then
+        read -ra _SYS_PKGS <<<"${AIWS_T[$id.pkg_$fam]}"
+        _SYS_SRC=repo
+        # Arch: pkg_arch fora dos repositórios sincronizados (ex.: repo extra não configurado) cai no AUR
+        if [[ "$fam" == arch && -n "${AIWS_T[$id.pkg_aur]:-}" ]] && ! _pacman_in_repos "${_SYS_PKGS[0]}"; then
+            read -ra _SYS_PKGS <<<"${AIWS_T[$id.pkg_aur]}"; _SYS_SRC=aur
         fi
-        rm -f "$tmp"
+    else
+        read -ra _SYS_PKGS <<<"${AIWS_T[$id.pkg_aur]}"; _SYS_SRC=aur
     fi
-    # AUR nunca é aceito por --yes: exige revisão humana
-    aiws_confirm "Revisou o PKGBUILD e deseja construir/instalar '$pkg' via $helper (sem --noconfirm)?" review || return 2
-    aiws_run "$helper" -S --needed "$pkg"
 }
 
-_arch_install() {
-    if _pacman_in_repos "${AIWS_T[$1.package]:-}"; then _pacman_install "$1"; else _aur_install "$1"; fi
+_system_installed() {
+    local id="$1" fam=${AIWS_DISTRO_FAMILY:-unsupported} v
+    aiws_system_has_pkg "$id" || return 1
+    local -a pkgs=()
+    # Instalado = pacote do repositório ou (no Arch) o do AUR; sem consultar repositórios
+    read -ra pkgs <<<"${AIWS_T[$id.pkg_$fam]:-}"
+    if ((${#pkgs[@]})) && v=$(pkg_installed "${pkgs[@]}"); then AIWS_DET_VER=$v; return 0; fi
+    if [[ "$fam" == arch && -n "${AIWS_T[$id.pkg_aur]:-}" ]]; then
+        read -ra pkgs <<<"${AIWS_T[$id.pkg_aur]}"
+        v=$(pkg_installed "${pkgs[@]}") && { AIWS_DET_VER=$v; return 0; }
+    fi
+    return 1
 }
 
-_pacman_update() {
-    log_info "${AIWS_T[$1.package]:-}: pacote do sistema — atualize junto com o sistema inteiro ('sudo pacman -Syu' ou '$(_aur_helper || echo yay) -Syu'). O aiws não faz atualização parcial."
+_system_available() {
+    _system_resolve "$1" || return 0
+    if [[ "$_SYS_SRC" == aur ]]; then _aur_available "${_SYS_PKGS[0]}"; else pkg_available "${_SYS_PKGS[0]}"; fi
+}
+
+_system_hint() {
+    log_info "Alternativa: ${AIWS_T[$1.install_hint]:-"consulte ${AIWS_T[$1.docs]:-${AIWS_T[$1.source]:-}}"}"
+}
+
+_system_install() {
+    local id="$1" rc
+    if ! _system_resolve "$id"; then
+        log_warn "Sem pacote do sistema para $(aiws_distro_pretty) (família: $(aiws_distro))."
+        _system_hint "$id"
+        return 3
+    fi
+    if [[ "$_SYS_SRC" == aur ]]; then _aur_install "${_SYS_PKGS[0]}"; rc=$?
+    else pkg_install "${_SYS_PKGS[@]}"; rc=$?; fi
+    ((rc == 1)) && [[ -n "${AIWS_T[$id.install_hint]:-}" ]] && _system_hint "$id"
+    return $rc
+}
+
+_system_update() {
+    _system_resolve "$1" || true
+    log_info "${_SYS_PKGS[*]:-${AIWS_T[$1.name]:-$1}}: pacote do sistema — atualize junto com o sistema inteiro ($(pkg_update_hint)). O aiws não faz atualização parcial."
     return 4
 }
-_aur_update() { _pacman_update "$1"; }
-_arch_update() { _pacman_update "$1"; }
 
 # ------------------------------------------------------------------ npm
 _npm_prefix_ok() {
@@ -168,7 +150,7 @@ print(v["metadata"]["main_package"]["package_version"] if v else "")' "$pkg" 2>/
 _pipx_available() { _pypi_latest "${AIWS_T[$1.package]:-}"; }
 _pipx_install() {
     local pkg; pkg=${AIWS_T[$1.package]:-}
-    aiws_has pipx || { log_error "pipx ausente (pré-requisito). Instale com: sudo pacman -S python-pipx"; return 1; }
+    aiws_has pipx || { log_error "pipx ausente (pré-requisito). Instale com: $(aiws_pkg_hint python-pipx pipx pipx)"; return 1; }
     log_info "PyPI: https://pypi.org/project/$pkg/ (ambiente isolado via pipx)"
     aiws_confirm "Executar: pipx install $pkg ?" safe || return 2
     aiws_run pipx install "$pkg"
@@ -187,7 +169,7 @@ _uv_tool_installed() {
 _uv_tool_available() { _pypi_latest "${AIWS_T[$1.package]:-}"; }
 _uv_tool_install() {
     local pkg; pkg=${AIWS_T[$1.package]:-}
-    aiws_has uv || { log_error "uv ausente. Instale com: sudo pacman -S uv"; return 1; }
+    aiws_has uv || { log_error "uv ausente. Instale com: $(aiws_pkg_hint uv - uv) (ou https://docs.astral.sh/uv/getting-started/installation/)"; return 1; }
     log_info "PyPI: https://pypi.org/project/$pkg/ (ambiente isolado via 'uv tool')"
     aiws_confirm "Executar: uv tool install $pkg ?" safe || return 2
     aiws_run uv tool install "$pkg"
@@ -936,7 +918,7 @@ aiws_tool_update() {
         0) if [[ "$AIWS_DRY_RUN" == 1 ]]; then AIWS_RESULT[$id]=planned
            else AIWS_RESULT[$id]=ok; aiws_tool_detect "$id"; AIWS_RESULT_MSG[$id]="${AIWS_DET_VER:-}"; fi ;;
         2) AIWS_RESULT[$id]=skipped; AIWS_RESULT_MSG[$id]="não confirmado" ;;
-        4) AIWS_RESULT[$id]=system; AIWS_RESULT_MSG[$id]="atualize com pacman -Syu / AUR helper" ;;
+        4) AIWS_RESULT[$id]=system; AIWS_RESULT_MSG[$id]="atualize com $(pkg_update_hint)" ;;
         *) AIWS_RESULT[$id]=failed; AIWS_RESULT_MSG[$id]="código $rc"; [[ "$AIWS_STRICT" == 1 ]] && return 1 ;;
     esac
     return 0

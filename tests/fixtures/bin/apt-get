@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# stub do apt-get: sem atualizações pendentes; qualquer outra chamada é registrada
+echo "apt-get $*" >>"${STUB_LOG:-/dev/null}"
+exit 0

@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# stub do rpm: nada instalado
+echo "rpm $*" >>"${STUB_LOG:-/dev/null}"
+echo "package ${*: -1} is not installed"
+exit 1

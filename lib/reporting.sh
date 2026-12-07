@@ -96,7 +96,7 @@ aiws_write_report() {
         echo
         echo "- Host: \`$(uname -n)\` · Kernel: \`$(uname -r)\` · Arch: \`$(uname -m)\`"
         echo "- Sistema: $(. /etc/os-release 2>/dev/null; echo "${PRETTY_NAME:-desconhecido}")"
-        echo "- Gerenciador do Node: \`$(aiws_node_manager)\` · AUR helper: \`$(_aur_helper || echo nenhum)\`"
+        echo "- Família: \`$(aiws_distro)\` · Pacotes: \`$(pkg_manager_name)\` · Gerenciador do Node: \`$(aiws_node_manager)\`$([[ "$(aiws_distro)" == arch ]] && echo " · AUR helper: \`$(_aur_helper || echo nenhum)\`")"
         echo
         echo "## Pré-requisitos"
         echo

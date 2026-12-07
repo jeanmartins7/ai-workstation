@@ -27,6 +27,8 @@ parse_args → load_defaults → catálogo (tools.ini + tools.d + ~/.config/aiws
 | `lib/downloads.sh` | downloads só HTTPS (inclusive redirecionamentos), SHA-256, checagem de tar, backups |
 | `lib/adapters.sh` | adaptadores por método + API `aiws_tool_detect/install/update` + detecção paralela |
 | `lib/reporting.sh` | tabela, resumo, relatório Markdown |
+| `lib/distro.sh` | detecção da família (`/etc/os-release` lido como dado, `AIWS_DISTRO` como override) e fachada `pkg_*` |
+| `lib/pkg/{arch,debian,fedora}.sh` | backends do método `system` (pacman+AUR, apt, dnf) |
 | `lib/discovery.sh` | descoberta somente leitura (npm, AUR, PyPI, GitHub) |
 | `lib/ui.sh` | caixas de seleção do `install` (ferramentas, depois provedores) |
 
@@ -34,9 +36,7 @@ parse_args → load_defaults → catálogo (tools.ini + tools.d + ~/.config/aiws
 
 | `method` | Instala | Detecta | Atualiza |
 |---|---|---|---|
-| `pacman` | `sudo pacman -S --needed` (sem `-y`; avisa se há atualizações pendentes) | `pacman -Q` | orienta `pacman -Syu` |
-| `aur` | exibe metadados do AUR e o PKGBUILD, exige revisão, chama `paru`/`yay -S --needed` sem `--noconfirm` | `pacman -Q` | orienta `paru -Syu` |
-| `arch` | repositório oficial/configurado se `pacman -Si` encontra; senão AUR | `pacman -Q` | idem |
+| `system` | pacote da distro via `lib/pkg/<família>.sh`: Arch `sudo pacman -S --needed` (sem `-y`; avisa se há atualizações pendentes; `pkg_aur` exibe metadados e PKGBUILD, exige revisão e chama `paru`/`yay` sem `--noconfirm`), Debian `sudo apt-get install --no-install-recommends`, Fedora `sudo dnf install`. Sem pacote para a distro: `manual` + `install_hint` | `pacman -Q` / `dpkg-query -W` / `rpm -q` | orienta a atualização do sistema inteiro |
 | `npm` | `npm install -g` (recusa prefixo não gravável; `asdf reshim` se aplicável) | `npm ls -g --json` | compara com `npm view` |
 | `pipx` | `pipx install` | `pipx list --json` | `pipx upgrade` |
 | `uv_tool` | `uv tool install` | `uv tool list` | `uv tool upgrade` |
@@ -62,7 +62,9 @@ Códigos de retorno dos adaptadores: `0` ok, `1` falha, `2` não confirmado, `3`
 | `category` | sim | `ai_agents`, `ide`, `specification`, `node`, `python`, `utilities`, `integrations`, `assets` (livre) |
 | `kind` | sim | `cli`, `ide`, `extension`, `plugin`, `sdk`, `utility`, `skill` |
 | `method` | sim | ver tabela acima |
-| `package` | por método | nome no pacman/AUR/npm/PyPI ou `plugin@marketplace` |
+| `package` | por método | nome no npm/PyPI ou `plugin@marketplace` |
+| `pkg_arch`, `pkg_aur`, `pkg_debian`, `pkg_fedora` | `system` (ao menos um) | pacote(s) por família, separados por espaço (`pkg_debian = rustc cargo`). No Arch, `pkg_arch` fora dos repositórios sincronizados cai em `pkg_aur` |
+| `install_hint` | não (`system`) | alternativa oficial mostrada quando a distro não tem pacote ou o pacote falta nos repositórios |
 | `source` | sim | origem oficial (`https://`, `aur:<pkg>` ou `repo:<repo>/<pkg>`) |
 | `docs` | não | documentação oficial |
 | `bin`, `bin_dir` | não | executável(is), separados por vírgula, e diretório fora do PATH onde o instalador grava |
@@ -71,7 +73,7 @@ Códigos de retorno dos adaptadores: `0` ok, `1` falha, `2` não confirmado, `3`
 | `requires` | não | pré-requisitos: `node>=22`, `python>=3.11`, `npm`, `pipx`, `uv`, `curl` ou qualquer comando |
 | `depends` | não | ids do catálogo que precisam estar instalados |
 | `conflicts` | não | ids mutuamente exclusivos |
-| `arch_support` | sim | `native`, `aur`, `vendor-linux`, `portable`, `unsupported` |
+| `arch_support` | sim | `native`, `aur`, `vendor-linux`, `portable`, `unsupported` (nível de suporte no Arch; informativo) |
 | `auth`, `auth_hint` | não | `manual` quando exige login do usuário |
 | `integrations` | não | agentes/ferramentas com que integra (informativo) |
 | `priority` | sim | `required`, `recommended`, `optional` |
@@ -103,3 +105,8 @@ Códigos de retorno dos adaptadores: `0` ok, `1` falha, `2` não confirmado, `3`
   O aiws não reinstala nem atualiza o que não instalou. A exceção são os `vendor_script` com
   autoatualização própria, como `claude update`.
 - **Detecção paralela** em `list`/`status`/`report`: alguns CLIs demoram vários segundos no `--version`.
+
+### Métodos legados
+
+`method = pacman | aur | arch` com `package` ainda carrega (drop-ins antigos em
+`~/.config/aiws/tools.d/`): vira `system` com `pkg_arch`/`pkg_aur` e o `validate` avisa.

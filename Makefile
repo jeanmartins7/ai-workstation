@@ -1,5 +1,5 @@
 SHELL := /bin/bash
-SH_FILES := bin/aiws bootstrap.sh $(wildcard lib/*.sh installers/*/*.sh assets/*.sh tests/*.sh tests/*/*.sh)
+SH_FILES := bin/aiws bootstrap.sh $(wildcard lib/*.sh lib/pkg/*.sh installers/*/*.sh assets/*.sh tests/*.sh tests/*/*.sh)
 
 .PHONY: help bootstrap test test-unit test-integration lint syntax validate preflight doctor report
 
@@ -21,7 +21,7 @@ test-integration: ## Testes de integração (HOME descartável, stubs, sem rede)
 syntax: ## bash -n em todos os scripts
 	@for f in $(SH_FILES); do bash -n "$$f" || exit 1; done; echo "sintaxe ok"
 
-lint: syntax ## shellcheck (se instalado: sudo pacman -S shellcheck)
+lint: syntax ## shellcheck (pacote shellcheck/ShellCheck da sua distro)
 	@if command -v shellcheck >/dev/null; then shellcheck -x -S warning $(SH_FILES); else echo "shellcheck não instalado — pulando"; fi
 
 validate: ## Valida o catálogo

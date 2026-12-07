@@ -110,7 +110,7 @@ aiws_check_prereqs() {
     fi
     # uv é opcional globalmente, mas obrigatório para Spec Kit
     _prereq_simple uv "uv --version"
-    [[ "${AIWS_PREREQ_STATUS[uv]}" == missing ]] && AIWS_PREREQ_STATUS[uv]=warn && AIWS_PREREQ_NOTE[uv]="opcional; necessário para Spec Kit (pacman -S uv)"
+    [[ "${AIWS_PREREQ_STATUS[uv]}" == missing ]] && AIWS_PREREQ_STATUS[uv]=warn && AIWS_PREREQ_NOTE[uv]="opcional; necessário para Spec Kit ($(aiws_pkg_hint uv - uv))"
     # Diretório ~/.local/bin no PATH (instaladores de fornecedores usam esse destino)
     if [[ ":$PATH:" != *":$(aiws_bin_dir):"* ]]; then
         AIWS_PREREQ_STATUS[local-bin]=warn

@@ -115,3 +115,34 @@ Integrações com agentes: [integrations/spec-kit/README.md](../integrations/spe
 - **Instaladores `npx`/`curl` do Caveman**: o plugin do Claude Code é o caminho documentado
   e não depende de onde o Caveman guarda a config.
 - **Clone do repositório `mksglu/context-mode`**: uma única fonte (npm) evita duas instalações conflitantes.
+
+## Pacotes do sistema por distro (`method = system`)
+
+Verificado em **2026-12-07** em containers `archlinux`, `debian:stable` (13), `ubuntu:24.04` e `fedora:latest` (43).
+"—" = sem pacote nos repositórios oficiais: o `aiws` mostra a alternativa (`install_hint`) e não instala.
+
+| id | Arch | AUR | Debian/Ubuntu | Fedora |
+|---|---|---|---|---|
+| kiro-cli | — | `kiro-cli` | — | — |
+| vscode-oss | `code` | — | — | — |
+| vscode | `visual-studio-code-bin` | `visual-studio-code-bin` | — | — |
+| vscodium | `vscodium-bin` | `vscodium-bin` | — | — |
+| cursor-ide | `cursor-bin` | `cursor-bin` | — | — |
+| antigravity-ide | `antigravity-ide` | `antigravity-ide` | — | — |
+| zed | `zed` | — | — | — |
+| kiro-ide | — | `kiro-ide` | — | — |
+| ai-memory | — | `ai-memory-bin` | — | — |
+| github-cli | `github-cli` | — | `gh` | `gh` |
+| go | `go` | — | `golang-go` | `golang` |
+| gopls | `gopls` | — | `gopls` | `gopls` |
+| golangci-lint | `golangci-lint` | — | — | `golangci-lint` |
+| delve | `delve` | — | `delve` | `delve` |
+| govulncheck | `govulncheck` | — | `govulncheck` | `govulncheck` |
+| rust | `rust` | — | `rustc cargo` | `rust cargo` |
+| rust-analyzer | `rust-analyzer` | — | `rust-analyzer` | `rust-analyzer` |
+| cargo-nextest | `cargo-nextest` | — | — | — |
+| cargo-audit | `cargo-audit` | — | — | — |
+| cargo-deny | `cargo-deny` | — | — | `cargo-deny` |
+| cargo-llvm-cov | `cargo-llvm-cov` | — | — | — |
+
+No Ubuntu 24.04 não há `rust-analyzer`; o Debian 13 tem.

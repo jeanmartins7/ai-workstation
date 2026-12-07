@@ -15,6 +15,8 @@ export AIWS_ROOT
 
 # shellcheck source=../lib/common.sh
 source "$AIWS_ROOT/lib/common.sh"
+# shellcheck source=../lib/distro.sh
+source "$AIWS_ROOT/lib/distro.sh"
 # shellcheck source=../lib/detection.sh
 source "$AIWS_ROOT/lib/detection.sh"
 # shellcheck source=../lib/catalog.sh
@@ -44,7 +46,7 @@ Comandos:
                        'aiws install --profile full' instala tudo que é elegível
   update [tool...]     Atualiza ferramentas gerenciadas (padrão: todas instaladas)
   verify [tool...]     Executa o comando de verificação de cada ferramenta instalada
-  doctor               Diagnóstico do ambiente (PATH, npm prefix, duplicatas, pacman, catálogo)
+  doctor               Diagnóstico do ambiente (PATH, npm prefix, duplicatas, distro, catálogo)
   status               Resumo do ambiente
   report               Gera relatório Markdown detalhado (inclui descoberta)
   discover             Sugere ferramentas novas/descontinuadas (somente leitura)
@@ -208,7 +210,11 @@ print_plan() {
     local id
     log_section "Plano: $verb ${#} ferramenta(s)"
     for id in "$@"; do
-        printf '  - %-22s %-14s %s\n' "$id" "${AIWS_T[$id.method]:-}" "${AIWS_T[$id.package]:-"${AIWS_T[$id.source]:-}"}"
+        local what="${AIWS_T[$id.package]:-"${AIWS_T[$id.source]:-}"}"
+        if [[ "${AIWS_T[$id.method]:-}" == system ]]; then
+            if _system_resolve "$id"; then what="$_SYS_SRC: ${_SYS_PKGS[*]}"; else what="sem pacote para $(aiws_distro)"; fi
+        fi
+        printf '  - %-22s %-14s %s\n' "$id" "${AIWS_T[$id.method]:-}" "$what"
     done
     [[ "$AIWS_DRY_RUN" == 1 ]] && log_info "Modo --dry-run: nenhuma alteração será feita."
 }
@@ -364,15 +370,24 @@ cmd_doctor() {
     done
     ((dup)) || log_ok "Nenhuma duplicata encontrada."
 
-    log_section "Sistema Arch"
-    if aiws_has checkupdates; then
-        local n; n=$(checkupdates 2>/dev/null | wc -l)
-        if ((n > 0)); then log_warn "$n atualização(ões) pendente(s). Rode 'sudo pacman -Syu' antes de instalar pacotes."
-        else log_ok "Sistema atualizado."; fi
+    log_section "Sistema"
+    log_info "Distro: $(aiws_distro_pretty) (família: $(aiws_distro), gerenciador: $(pkg_manager_name))"
+    if ! aiws_distro_supported; then
+        log_warn "Distro sem backend de pacotes: entradas 'method = system' ficam indisponíveis; o resto do catálogo funciona."
     else
-        log_info "Instale pacman-contrib para checar atualizações pendentes (checkupdates)."
+        local n
+        if n=$(pkg_pending) && [[ -n "$n" ]]; then
+            if ((n > 0)); then log_warn "$n atualização(ões) pendente(s). Rode '$(pkg_update_hint)' antes de instalar pacotes."
+            else log_ok "Sistema atualizado."; fi
+        elif [[ "$(aiws_distro)" == arch ]]; then
+            log_info "Instale pacman-contrib para checar atualizações pendentes (checkupdates)."
+        else
+            log_info "Não foi possível checar atualizações pendentes."
+        fi
+        if [[ "$(aiws_distro)" == arch ]]; then
+            if [[ -n "$(_aur_helper)" ]]; then log_ok "AUR helper: $(_aur_helper)"; else log_info "Nenhum AUR helper (opcional)."; fi
+        fi
     fi
-    if [[ -n "$(_aur_helper)" ]]; then log_ok "AUR helper: $(_aur_helper)"; else log_info "Nenhum AUR helper (opcional)."; fi
 
     log_section "Catálogo"
     local errs

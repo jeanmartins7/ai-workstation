@@ -17,6 +17,7 @@ _known_packages() {
     local id
     for id in "${AIWS_TOOL_IDS[@]}"; do
         printf '%s\n%s\n' "${AIWS_T[$id.package]:-}" "${AIWS_T[$id.alternatives]:+${AIWS_T[$id.alternatives]//,/$'\n'}}"
+        printf '%s\n' ${AIWS_T[$id.pkg_arch]:-} ${AIWS_T[$id.pkg_aur]:-}
     done | sed -e 's/^ *//' -e 's/ *$//' -e '/^$/d' | sort -u
 }
 
@@ -30,8 +31,9 @@ _discovery_deprecations() {
             npm)
                 local dep; dep=$(npm view "$pkg" deprecated 2>/dev/null)
                 [[ -n "$dep" ]] && echo "| $id | npm | $(_md_escape "$dep") |" ;;
-            aur|arch)
-                aiws_fetch "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=$pkg" 2>/dev/null | python3 -c '
+            system)
+                pkg=${AIWS_T[$id.pkg_aur]:-}
+                [[ -n "$pkg" ]] && aiws_fetch "https://aur.archlinux.org/rpc/v5/info?arg%5B%5D=$pkg" 2>/dev/null | python3 -c '
 import json,sys
 r=json.load(sys.stdin)["results"]
 if r:
@@ -72,6 +74,8 @@ _discovery_candidates() {
     while IFS= read -r line; do
         [[ "$line" =~ ^[[:space:]]*(npm|aur)[[:space:]]*=[[:space:]]*(.+)$ ]] || continue
         kind="${BASH_REMATCH[1]}"; query="${BASH_REMATCH[2]}"
+        # Busca no AUR só faz sentido no Arch
+        [[ "$kind" == aur && "${AIWS_DISTRO_FAMILY:-}" != arch ]] && continue
         case "$kind" in
             npm)
                 aiws_fetch "https://registry.npmjs.org/-/v1/search?size=15&text=$(python3 -c 'import sys,urllib.parse;print(urllib.parse.quote(sys.argv[1]))' "$query")" 2>/dev/null |
@@ -122,7 +126,7 @@ aiws_discovery_markdown() {
     echo "|---|---|"
     _discovery_duplicates
     echo
-    echo "### Alternativas incompatíveis com Arch Linux"
+    echo "### Alternativas incompatíveis"
     echo
     echo "| ID | Situação |"
     echo "|---|---|"

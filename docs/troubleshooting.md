@@ -8,10 +8,10 @@ Comece sempre por `aiws doctor` e `aiws verify`.
 |---|---|---|
 | `node [incompatible]` | Node < 22 ativo | `nvm install 22 && nvm use 22`, ou ajuste a versão no seu gerenciador |
 | "NVM não detectado" | Node vem de asdf/mise/sistema ou o NVM não foi carregado neste shell | só informativo. Para usar o NVM, carregue `~/.nvm/nvm.sh` no shell rc |
-| `pipx [missing]` | pipx não instalado | `sudo pacman -S python-pipx && pipx ensurepath` |
+| `pipx [missing]` | pipx não instalado | Arch `sudo pacman -S python-pipx`, Debian `sudo apt-get install pipx`, Fedora `sudo dnf install pipx`; depois `pipx ensurepath` |
 | `pipx [warn] PIPX_BIN_DIR fora do PATH` | `~/.local/bin` fora do PATH | `pipx ensurepath` e abra um novo shell |
-| `uv [warn]` | uv ausente | `sudo pacman -S uv` |
-| `aws [missing]` | AWS CLI ausente | `sudo pacman -S aws-cli-v2` (o aiws não instala) |
+| `uv [warn]` | uv ausente | Arch `sudo pacman -S uv`, Fedora `sudo dnf install uv`, Debian/Ubuntu: instalador oficial (https://docs.astral.sh/uv/) |
+| `aws [missing]` | AWS CLI ausente | pacote da distro ou instalador oficial da AWS (o aiws não instala) |
 
 ## npm
 
@@ -43,11 +43,17 @@ gerenciador que as instalou (`mise uninstall`, `npm rm -g`, `pacman -R`). O aiws
 | windsurf | "sem método verificável" | instalação manual (veja `aiws list` → notes) |
 | AUR | "Nenhum AUR helper" | `git clone https://aur.archlinux.org/<pkg>.git && cd <pkg> && less PKGBUILD && makepkg -si` |
 
-## Pacman
+## Pacotes do sistema
 
-- **"Há atualizações pendentes"**: rode `sudo pacman -Syu` antes. Instalar pacotes novos sobre
+- **"Há atualizações pendentes"** (Arch): rode `sudo pacman -Syu` antes. Instalar pacotes novos sobre
   uma base desatualizada pode causar atualização parcial.
-- **`404` ao baixar pacote**: o banco de sincronização está velho. A correção é `sudo pacman -Syu`, nunca `-Sy` sozinho.
+- **`404` ao baixar pacote** (Arch): o banco de sincronização está velho. A correção é `sudo pacman -Syu`, nunca `-Sy` sozinho.
+- **"Fora dos repositórios configurados"** (Debian/Ubuntu): índice velho (`sudo apt update`) ou a
+  versão da distro não empacota a ferramenta (ex.: `rust-analyzer` no Ubuntu 24.04). Veja a alternativa mostrada.
+- **"Sem pacote do sistema para …"**: a entrada não tem `pkg_<família>` para a sua distro. Use a
+  alternativa oficial mostrada (`install_hint`); o aiws detecta o binário depois de instalado.
+- **Distro não reconhecida**: rode `AIWS_DISTRO=debian aiws …` (ou `arch`/`fedora`) se a sua é
+  compatível com uma das famílias e o `/etc/os-release` não declara `ID_LIKE`.
 
 ## Restaurar um backup
 

@@ -17,7 +17,9 @@ declare -gA AIWS_T=()
 declare -ga AIWS_TOOL_IDS=()
 
 AIWS_REQUIRED_KEYS=(name description category kind method source verify priority arch_support)
-AIWS_METHODS=(pacman aur arch npm pipx uv_tool vendor_script custom claude_plugin codex_plugin agy_plugin claude_mcp agy_mcp git_skill git_agent asset manual)
+AIWS_METHODS=(system npm pipx uv_tool vendor_script custom claude_plugin codex_plugin agy_plugin claude_mcp agy_mcp git_skill git_agent asset manual)
+# Métodos antigos, só do Arch: convertidos para 'system' ao carregar (ver _catalog_legacy_methods)
+AIWS_LEGACY_METHODS=(pacman aur arch)
 AIWS_KINDS=(cli ide extension plugin sdk utility skill agent)
 AIWS_PRIORITIES=(required recommended optional)
 
@@ -62,7 +64,9 @@ aiws_profiles_resolve() {
 
 # 0 se a entrada é elegível para --all/--profile full
 aiws_tool_eligible() {
-    [[ "${AIWS_T[$1.method]:-}" != manual && "${AIWS_T[$1.status]:-}" != deprecated ]]
+    [[ "${AIWS_T[$1.method]:-}" != manual && "${AIWS_T[$1.status]:-}" != deprecated ]] || return 1
+    # Pacote do sistema sem pacote para esta distro: fica de fora de --all/--profile
+    [[ "${AIWS_T[$1.method]:-}" != system ]] || aiws_system_has_pkg "$1"
 }
 
 # Lê um arquivo INI e preenche AIWS_T / AIWS_TOOL_IDS
@@ -104,7 +108,23 @@ aiws_catalog_load() {
     for f in "$root"/config/tools.d/*.ini; do [[ -e "$f" ]] && aiws_catalog_load_file "$f"; done
     user_dir="${XDG_CONFIG_HOME:-$(aiws_real_home)/.config}/aiws/tools.d"
     for f in "$user_dir"/*.ini; do [[ -e "$f" ]] && aiws_catalog_load_file "$f"; done
+    _catalog_legacy_methods
     return 0
+}
+
+# Drop-ins antigos (method = pacman | aur | arch + package) viram 'system':
+#   pacman -> pkg_arch    aur -> pkg_aur    arch -> pkg_arch + pkg_aur (repo primeiro)
+_catalog_legacy_methods() {
+    local id m pkg
+    for id in "${AIWS_TOOL_IDS[@]}"; do
+        m=${AIWS_T[$id.method]:-}
+        _in_list "$m" "${AIWS_LEGACY_METHODS[@]}" || continue
+        pkg=${AIWS_T[$id.package]:-}
+        [[ "$m" != aur ]] && AIWS_T[$id.pkg_arch]=${AIWS_T[$id.pkg_arch]:-$pkg}
+        [[ "$m" != pacman ]] && AIWS_T[$id.pkg_aur]=${AIWS_T[$id.pkg_aur]:-$pkg}
+        AIWS_T[$id.method]=system
+        AIWS_T[$id._legacy_method]=$m
+    done
 }
 
 # Lê um campo; $3 = valor padrão.
@@ -118,6 +138,12 @@ _in_list() { local x="$1"; shift; local y; for y in "$@"; do [[ "$x" == "$y" ]] 
 # Valida todas as entradas. Imprime problemas e retorna 1 se houver algum.
 aiws_catalog_validate() {
     local id k bad=0 m dep
+    for k in "${!AIWS_T[@]}"; do
+        [[ "$k" == *.pkg_* ]] || continue
+        case "${k##*.}" in pkg_arch | pkg_aur | pkg_debian | pkg_fedora) ;;
+            *) echo "${k%.*}: chave desconhecida ${k##*.} (use pkg_arch, pkg_aur, pkg_debian ou pkg_fedora)"; bad=1 ;;
+        esac
+    done
     for id in "${AIWS_TOOL_IDS[@]}"; do
         for k in "${AIWS_REQUIRED_KEYS[@]}"; do
             [[ -z "${AIWS_T[$id.$k]:-}" ]] && { echo "$id: campo obrigatório ausente: $k"; bad=1; }
@@ -127,7 +153,17 @@ aiws_catalog_validate() {
         _in_list "${AIWS_T[$id.kind]:-}" "${AIWS_KINDS[@]}" || { echo "$id: kind inválido: ${AIWS_T[$id.kind]:-}"; bad=1; }
         _in_list "${AIWS_T[$id.priority]:-}" "${AIWS_PRIORITIES[@]}" || { echo "$id: priority inválida"; bad=1; }
         case "$m" in
-            pacman|aur|arch|npm|pipx|uv_tool|agy_plugin)
+            system)
+                [[ -n "${AIWS_T[$id._legacy_method]:-}" ]] &&
+                    log_warn "$id: 'method = ${AIWS_T[$id._legacy_method]}' está obsoleto; use 'method = system' com pkg_arch/pkg_aur (${AIWS_T[$id._file]:-})"
+                [[ -n "${AIWS_T[$id.pkg_arch]:-}${AIWS_T[$id.pkg_aur]:-}${AIWS_T[$id.pkg_debian]:-}${AIWS_T[$id.pkg_fedora]:-}" ]] ||
+                    { echo "$id: método system exige ao menos um de pkg_arch, pkg_aur, pkg_debian, pkg_fedora"; bad=1; }
+                local pk
+                for pk in pkg_arch pkg_aur pkg_debian pkg_fedora; do
+                    [[ -z "${AIWS_T[$id.$pk]:-}" || "${AIWS_T[$id.$pk]}" =~ ^[a-z0-9][a-z0-9.+_-]*([[:space:]]+[a-z0-9][a-z0-9.+_-]*)*$ ]] ||
+                        { echo "$id: $pk inválido: ${AIWS_T[$id.$pk]}"; bad=1; }
+                done ;;
+            npm|pipx|uv_tool|agy_plugin)
                 [[ -z "${AIWS_T[$id.package]:-}" ]] && { echo "$id: método $m exige 'package'"; bad=1; }
                 [[ -z "${AIWS_T[$id.ref]:-}" || "${AIWS_T[$id.ref]:-}" =~ ^[0-9a-f]{40}$ ]] ||
                     { echo "$id: 'ref' deve ser um commit SHA-1 completo (40 hex)"; bad=1; }

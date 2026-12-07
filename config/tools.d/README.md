@@ -28,6 +28,15 @@ Antes de adicionar:
 
 1. Confirme que o pacote/URL pertence ao fornecedor (escopo npm, publisher do PyPI, URL do repositório).
 2. Para AUR, leia o PKGBUILD e confira o mantenedor.
+3. Pacotes do sistema usam `method = system` com o nome em cada família:
+
+   ```ini
+   method = system
+   pkg_arch = go
+   pkg_debian = golang-go
+   pkg_fedora = golang
+   install_hint = alternativa oficial para distros sem pacote
+   ```
 3. Rode `aiws validate` e `aiws install minha-ferramenta --dry-run`.
 
 O campo `verify` é dividido em argumentos sem passar por um shell (pipes,

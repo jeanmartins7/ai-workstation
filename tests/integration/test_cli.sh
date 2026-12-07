@@ -798,3 +798,119 @@ JSON
     "$dir/pve-ssh.sh" --no-sudo -- 'journalctl -n 5' || fail "ssh --no-sudo falhou"
     assert_not_contains "$(<"$SANDBOX/ssh.argv")" "sudo"
 }
+
+# ------------------------------------------------------------------ distros
+_system_demo_dropin() {
+    mkdir -p "$XDG_CONFIG_HOME/aiws/tools.d"
+    cat >"$XDG_CONFIG_HOME/aiws/tools.d/demo.ini" <<'INI'
+[sys-demo]
+name = Demo do sistema
+description = pacote de teste por distro
+category = utilities
+kind = cli
+method = system
+pkg_arch = code
+pkg_debian = demo-deb
+pkg_fedora = demo-rpm
+source = https://example.org/demo
+bin = aiws-sys-demo-inexistente
+verify = aiws-sys-demo-inexistente --version
+arch_support = portable
+priority = optional
+
+[sys-only-arch]
+name = Só no Arch
+description = sem pacote fora do Arch
+category = utilities
+kind = cli
+method = system
+pkg_aur = only-arch-bin
+install_hint = instalador oficial em https://example.org/only
+source = https://example.org/only
+bin = aiws-only-arch-inexistente
+verify = aiws-only-arch-inexistente --version
+arch_support = aur
+priority = optional
+INI
+}
+
+test_system_method_dry_run_per_distro() {
+    sandbox
+    _system_demo_dropin
+    local out
+    out=$(AIWS_DISTRO=arch aiws install sys-demo --dry-run --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "repo: code"
+    assert_contains "$out" "sudo pacman -S --needed code"
+    out=$(AIWS_DISTRO=debian aiws install sys-demo --dry-run --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "repo: demo-deb"
+    assert_contains "$out" "sudo apt-get install --no-install-recommends demo-deb"
+    out=$(AIWS_DISTRO=fedora aiws install sys-demo --dry-run --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "repo: demo-rpm"
+    assert_contains "$out" "sudo dnf install demo-rpm"
+    assert_not_contains "$(<"$STUB_LOG")" "SUDO"
+}
+
+test_system_method_without_package_is_manual_with_hint() {
+    sandbox
+    _system_demo_dropin
+    local out
+    out=$(AIWS_DISTRO=debian aiws install sys-only-arch --yes --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "sem pacote para debian"
+    assert_contains "$out" "https://example.org/only"
+    assert_contains "$out" "manual"
+    out=$(AIWS_DISTRO=unsupported aiws install sys-demo --yes --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "Sem pacote do sistema"
+    assert_not_contains "$(<"$STUB_LOG")" "SUDO"
+}
+
+test_system_method_missing_from_repos_fails_clearly() {
+    sandbox
+    mkdir -p "$XDG_CONFIG_HOME/aiws/tools.d"
+    _system_demo_dropin
+    sed -i 's/^pkg_debian = demo-deb$/pkg_debian = nao-existe/' "$XDG_CONFIG_HOME/aiws/tools.d/demo.ini"
+    local out
+    out=$(AIWS_DISTRO=debian aiws install sys-demo --yes --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "Fora dos repositórios configurados: nao-existe"
+    assert_contains "$out" "failed"
+}
+
+test_legacy_pacman_method_still_loads_with_warning() {
+    sandbox
+    mkdir -p "$XDG_CONFIG_HOME/aiws/tools.d"
+    cat >"$XDG_CONFIG_HOME/aiws/tools.d/legacy.ini" <<'INI'
+[legacy-code]
+name = Legado
+description = drop-in antigo
+category = utilities
+kind = cli
+method = pacman
+package = code
+source = repo:extra/code
+bin = aiws-legacy-inexistente
+verify = aiws-legacy-inexistente --version
+arch_support = native
+priority = optional
+INI
+    local out
+    out=$(aiws validate 2>&1) || fail "drop-in legado deveria continuar válido: $out"
+    assert_contains "$out" "obsoleto"
+    out=$(aiws install legacy-code --dry-run --non-interactive --no-menu 2>&1)
+    assert_contains "$out" "sudo pacman -S --needed code"
+}
+
+test_validate_rejects_unknown_pkg_key() {
+    sandbox
+    _system_demo_dropin
+    printf 'pkg_gentoo = demo\n' >>"$XDG_CONFIG_HOME/aiws/tools.d/demo.ini"
+    local out
+    out=$(aiws validate 2>&1) && fail "pkg_gentoo deveria ser rejeitada"
+    assert_contains "$out" "chave desconhecida pkg_gentoo"
+}
+
+test_doctor_reports_distro() {
+    sandbox
+    local out
+    out=$(AIWS_DISTRO=fedora aiws doctor --non-interactive 2>&1)
+    assert_contains "$out" "família: fedora, gerenciador: dnf"
+    assert_contains "$out" "Sistema atualizado"
+}

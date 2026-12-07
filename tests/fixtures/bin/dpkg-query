@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# stub do dpkg-query: nada instalado
+echo "dpkg-query $*" >>"${STUB_LOG:-/dev/null}"
+exit 1

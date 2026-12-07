@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# stub do apt-cache: só 'demo-deb' e 'golang-go' existem nos repositórios
+echo "apt-cache $*" >>"${STUB_LOG:-/dev/null}"
+[[ "$1" == policy ]] || exit 0
+case "$2" in
+    demo-deb | golang-go) printf '%s:\n  Installed: (none)\n  Candidate: 2:1.2.3-1\n' "$2" ;;
+    *) printf '%s:\n  Installed: (none)\n  Candidate: (none)\n' "$2" ;;
+esac
+exit 0

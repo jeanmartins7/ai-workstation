@@ -12,10 +12,17 @@ set -uo pipefail
 ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 # shellcheck source=lib/common.sh
 source "$ROOT/lib/common.sh"
+AIWS_ROOT="$ROOT"
+# shellcheck source=lib/distro.sh
+source "$ROOT/lib/distro.sh"
 
 [[ "${1:-}" == --dry-run ]] && AIWS_DRY_RUN=1
 [[ "$EUID" -eq 0 ]] && die "Não execute como root."
-[[ -r /etc/arch-release ]] || log_warn "Sistema não parece ser Arch Linux (/etc/arch-release ausente). Continue por sua conta."
+if aiws_distro_supported; then
+    log_info "Distro: $(aiws_distro_pretty) (família: $(aiws_distro))"
+else
+    log_warn "Distro não reconhecida ($(aiws_distro_pretty)): pacotes do sistema ficam indisponíveis; npm, pipx, uv e skills funcionam."
+fi
 
 LINK="$(aiws_bin_dir)/aiws"
 log_section "Comando aiws"

@@ -11,6 +11,8 @@
 | Typosquatting em npm/PyPI | nomes fixados no catálogo com escopo do fornecedor (`@openai/codex`, `@google/gemini-cli`, `@github/copilot`); a descoberta só sugere, nunca instala |
 | Execução de código vinda do catálogo | o INI é lido como dados; `verify` vira argv sem shell (`;`, `|`, `$()` viram texto) |
 | Atualização parcial do Arch | nunca usa `pacman -Sy`; avisa se `checkupdates` aponta pendências; atualizações de pacotes ficam com `pacman -Syu` do usuário |
+| Repositórios de terceiros (Debian/Fedora) | o método `system` só usa repositórios já configurados; nunca adiciona PPA, COPR ou repo de fornecedor nem roda `apt update`/`dnf upgrade`; ferramentas sem pacote mostram a alternativa oficial (`install_hint`) |
+| `/etc/os-release` adulterado | lido como dado (chave=valor), nunca com `source`; valores fora da lista de famílias viram `unsupported` |
 | `sudo npm` / `sudo pip` | proibidos; o prefixo npm não gravável é erro; existe um teste que falha se o código chamar esses comandos |
 | Vazamento de segredos em logs | logs com permissão 600 e redação de padrões (`token=`, `AKIA…`, `ghp_…`, `sk-…`); assets não aceitam senha por argumento |
 | Sobrescrita de configuração pessoal | backup em `~/.local/state/aiws/backups/<ts>/` antes de sobrescrever; arquivos diferentes nunca são substituídos sem revisão |

@@ -1,6 +1,6 @@
 ---
 name: aiws
-description: Operar a AI Workstation via CLI `aiws` — verificar pré-requisitos, listar/instalar/atualizar/diagnosticar ferramentas de IA (Claude Code, Codex, Gemini, OpenCode, Spec Kit, RTK, context-mode etc.) no Arch Linux. Use quando o usuário pedir para instalar, atualizar, verificar ou diagnosticar ferramentas de IA da máquina, ou perguntar o que está instalado.
+description: Operar a AI Workstation via CLI `aiws` — verificar pré-requisitos, listar/instalar/atualizar/diagnosticar ferramentas de IA (Claude Code, Codex, Gemini, OpenCode, Spec Kit, RTK, context-mode etc.) no Linux (Arch, Debian/Ubuntu, Fedora). Use quando o usuário pedir para instalar, atualizar, verificar ou diagnosticar ferramentas de IA da máquina, ou perguntar o que está instalado.
 ---
 
 # aiws — AI Workstation
@@ -13,7 +13,7 @@ description: Operar a AI Workstation via CLI `aiws` — verificar pré-requisito
 - Comece SEMPRE com comandos somente leitura: `aiws status`, `aiws list`, `aiws preflight`, `aiws doctor`.
 - Antes de qualquer `install`/`update`, rode o mesmo comando com `--dry-run` e mostre o plano ao usuário.
 - Instale por id (`aiws install codex`), nunca `--all` sem pedido explícito.
-- Não use `sudo npm`, `sudo pip`, `pacman -Sy` isolado nem `nvm use`/`nvm alias`. O Node é do usuário.
+- Não use `sudo npm`, `sudo pip`, `pacman -Sy` isolado, `apt update`/`dnf` por conta própria nem `nvm use`/`nvm alias`. O Node é do usuário.
 - Itens AUR e integrações que alteram `~/.claude`, `~/.codex` etc. pedem confirmação humana.
   Não tente contornar com `--yes`, porque não vai funcionar.
 - Nunca leia, imprima ou copie tokens, `~/.claude/.credentials.json`, `~/.aws/credentials` ou variáveis `*_API_KEY`.
@@ -46,4 +46,4 @@ Códigos de saída: 0 = ok; 1 = falha/problemas encontrados; 2 = cancelado ou us
 
 Consulte `docs/troubleshooting.md` do repositório. Os casos mais frequentes são:
 binário fora do PATH (`~/.local/bin`, `~/.opencode/bin`, `~/.kimi-code/bin`), Node < 22,
-`pipx` ausente (`sudo pacman -S python-pipx`) e `rtk` homônimo (`rtk gain` deve funcionar).
+`pipx` ausente (pacote `python-pipx` no Arch, `pipx` no Debian/Fedora) e `rtk` homônimo (`rtk gain` deve funcionar).

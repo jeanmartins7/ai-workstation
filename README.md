@@ -1,6 +1,6 @@
 # AI Workstation (`aiws`)
 
-Bootstrap idempotente e auditável que transforma uma instalação existente do Arch Linux
+Bootstrap idempotente e auditável que transforma uma instalação Linux existente (Arch, Debian/Ubuntu ou Fedora)
 em uma estação de desenvolvimento assistido por IA: agentes de programação (Claude Code,
 Codex, Gemini, OpenCode, Copilot, Cursor, Antigravity, Kimi, Devin, Kiro), IDEs, Spec Kit,
 Elephant-Goldfish Model (EGM), ferramentas Node/Python, RTK, context-mode, Caveman e scripts auxiliares.
@@ -19,6 +19,19 @@ aiws install --profile core --dry-run   # plano, sem alterar nada
 aiws install --profile core             # instala, confirmando cada etapa sensível
 aiws doctor
 ```
+
+## Distribuições
+
+| Família | Detectada por (`/etc/os-release`) | Pacotes do sistema |
+|---|---|---|
+| `arch` | Arch, Omarchy, CachyOS, EndeavourOS, Manjaro e derivadas (`ID_LIKE=arch`) | `pacman` (+ AUR com revisão do PKGBUILD) |
+| `debian` | Debian, Ubuntu, Mint, Pop!_OS e derivadas | `apt-get` |
+| `fedora` | Fedora, RHEL, Rocky, Alma e derivadas | `dnf` |
+
+Em outras distros, só as entradas `method = system` ficam indisponíveis; npm, pipx, uv,
+skills, agentes e plugins funcionam igual. Para forçar uma família: `AIWS_DISTRO=debian aiws …`.
+Entradas sem pacote para a sua distro aparecem como `manual`, com a alternativa oficial
+(`install_hint`); o aiws nunca adiciona repositórios de terceiros.
 
 ## Pré-requisitos (verificados, nunca instalados)
 
@@ -42,7 +55,7 @@ Se um item falta, só as ferramentas que dependem dele são puladas. Com `--stri
 | `aiws list [--remote]` | ferramentas, estado, versão instalada/disponível |
 | `aiws list profile` | perfis do catálogo: `instalado`, `parcial` ou `disponível` (x/y ferramentas) |
 | `aiws install <id...>` / `--only a,b` / `--category c` / `--profile p` / `--all` | instala |
-| `aiws update [id...]` | atualiza o que é gerenciado (pacotes do sistema: só orienta `pacman -Syu`) |
+| `aiws update [id...]` | atualiza o que é gerenciado (pacotes do sistema: só orienta a atualização da distro) |
 | `aiws verify [id...]` | roda o comando de verificação de cada ferramenta |
 | `aiws doctor` | PATH, prefixo npm, binários duplicados, atualizações pendentes, catálogo |
 | `aiws status` | resumo |
@@ -93,8 +106,8 @@ Perfis agrupam ferramentas por domínio. Combine vários com vírgula
 | `ia` | todos os agentes CLI (Claude Code, Codex, Gemini, Copilot, OpenCode, Cursor, Antigravity, Kimi, Devin, Kiro) e extensões de agente: rtk, context-mode, caveman, claude-mem, ai-memory, EGM, Obsidian |
 | `ide` | Code-OSS, Cursor, Antigravity IDE, Zed, Kiro IDE |
 | `backend` | typescript, ts-node, @types/node; 63 skills Java/Spring Boot (dr-jskill, Clean Architecture, java-architect, code review Java, git-commit, Spring Boot 4: JPA, segurança, OAuth2/JWT, mensageria, CQRS, observabilidade, Spring AI, testes; conventions ajustada e engineering-workflow locais) e 7 subagentes do piomin (architect, code-reviewer, spring-boot-engineer etc.) no Claude Code, Codex, OpenCode e Antigravity |
-| `golang` | backend Go: go, gopls, golangci-lint, delve e govulncheck (pacman); MCP do gopls no Claude Code e no Antigravity CLI; 28 skills Go (samber/cc-skills-golang sem `allowed-tools`, golang-pro, go-code-review do cxuu, go-project-layout) nos 4 agentes; 6 subagentes locais (go-architect, go-api-builder, go-test-writer, go-benchmarker, go-docs-writer, go-code-reviewer) no Claude Code, Codex e OpenCode |
-| `rust` | Rust: rust (rustc, cargo, clippy, rustfmt), rust-analyzer, cargo-nextest, cargo-audit, cargo-deny e cargo-llvm-cov (pacman); MCP remoto Beautiful Rust (HTTP, opcional) no Claude Code; 17 skills Rust (rust-skills, Beautiful Rust, rust-patterns/testing, rust-async-patterns, unsafe-checker, rust-errors-*) nos 4 agentes; 7 subagentes locais (rust-architect, rust-implementer, rust-build-fixer, rust-test-writer, rust-perf, rust-unsafe-auditor, rust-code-reviewer) no Claude Code, Codex e OpenCode |
+| `golang` | backend Go: go, gopls, golangci-lint, delve e govulncheck (pacotes da distro); MCP do gopls no Claude Code e no Antigravity CLI; 28 skills Go (samber/cc-skills-golang sem `allowed-tools`, golang-pro, go-code-review do cxuu, go-project-layout) nos 4 agentes; 6 subagentes locais (go-architect, go-api-builder, go-test-writer, go-benchmarker, go-docs-writer, go-code-reviewer) no Claude Code, Codex e OpenCode |
+| `rust` | Rust: rust (rustc, cargo, clippy, rustfmt), rust-analyzer, cargo-nextest, cargo-audit, cargo-deny e cargo-llvm-cov (pacotes da distro); MCP remoto Beautiful Rust (HTTP, opcional) no Claude Code; 17 skills Rust (rust-skills, Beautiful Rust, rust-patterns/testing, rust-async-patterns, unsafe-checker, rust-errors-*) nos 4 agentes; 7 subagentes locais (rust-architect, rust-implementer, rust-build-fixer, rust-test-writer, rust-perf, rust-unsafe-auditor, rust-code-reviewer) no Claude Code, Codex e OpenCode |
 | `frontend` | shadcn MCP, 21st Magic, frontend-design, web-design-guidelines e Chrome DevTools MCP no Claude Code e no Antigravity CLI; frontend-skills; skills web-artifacts-builder, playwright-skill, shadcn, d3-viz, frontend-slides e web-asset-generator nos 4 agentes |
 | `mobile` | 25 skills oficiais do Expo (React Native, Expo Router, EAS) no Claude Code, Codex, OpenCode e Antigravity |
 | `devops` | 39 skills DevOps (Terraform/Terragrunt, Kubernetes, Helm, custos AWS, CI/CD, Ansible, Docker, observabilidade, GitOps, Proxmox) no Claude Code, Codex, OpenCode e Antigravity; aws-refresh |
