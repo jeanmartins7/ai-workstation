@@ -1,4 +1,4 @@
-# Arch AI Workstation (`aiws`)
+# AI Workstation (`aiws`)
 
 Bootstrap idempotente e auditável que transforma uma instalação existente do Arch Linux
 em uma estação de desenvolvimento assistido por IA: agentes de programação (Claude Code,
@@ -11,7 +11,8 @@ não conhece nenhuma ferramenta específica.
 ## Início rápido
 
 ```bash
-cd ~/dotfiles/script/arch-ai-workstation
+git clone https://github.com/jeanmartins7/ai-workstation.git
+cd ai-workstation
 ./bootstrap.sh                          # link ~/.local/bin/aiws + verificação de pré-requisitos
 aiws list                               # o que existe e o que já está instalado
 aiws install --profile core --dry-run   # plano, sem alterar nada

@@ -1,9 +1,9 @@
 ---
 name: aiws
-description: Operar a Arch AI Workstation via CLI `aiws` — verificar pré-requisitos, listar/instalar/atualizar/diagnosticar ferramentas de IA (Claude Code, Codex, Gemini, OpenCode, Spec Kit, RTK, context-mode etc.) no Arch Linux. Use quando o usuário pedir para instalar, atualizar, verificar ou diagnosticar ferramentas de IA da máquina, ou perguntar o que está instalado.
+description: Operar a AI Workstation via CLI `aiws` — verificar pré-requisitos, listar/instalar/atualizar/diagnosticar ferramentas de IA (Claude Code, Codex, Gemini, OpenCode, Spec Kit, RTK, context-mode etc.) no Arch Linux. Use quando o usuário pedir para instalar, atualizar, verificar ou diagnosticar ferramentas de IA da máquina, ou perguntar o que está instalado.
 ---
 
-# aiws — Arch AI Workstation
+# aiws — AI Workstation
 
 `aiws` é o instalador declarativo desta máquina. Catálogo: `config/tools.ini` no repositório do aiws
 (`readlink -f "$(command -v aiws)"` mostra onde ele está).

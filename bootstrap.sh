@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# bootstrap.sh — primeiro passo da Arch AI Workstation
+# bootstrap.sh — primeiro passo da AI Workstation
 #
 #   ./bootstrap.sh            # link ~/.local/bin/aiws + preflight + próximos passos
 #   ./bootstrap.sh --dry-run  # só mostra o que faria
