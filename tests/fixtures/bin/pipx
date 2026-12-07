@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# stub do pipx: o pipx real grava logs em ~/.local/state/pipx a cada chamada
+echo "pipx $*" >>"${STUB_LOG:-/dev/null}"
+case "$1" in
+    --version) echo "1.7.1" ;;
+    environment) [[ "$2 $3" == "--value PIPX_BIN_DIR" ]] && echo "$HOME/.local/bin" ;;
+    list) [[ "$2" == --json ]] && echo '{"venvs": {}}' ;;
+esac
+exit 0

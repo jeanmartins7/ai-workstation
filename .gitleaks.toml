@@ -1,0 +1,10 @@
+# Configuração do gitleaks (CI e local: gitleaks git .)
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Segredos falsos usados nos testes de redação de logs"
+paths = [
+  '''tests/unit/test_core\.sh''',
+  '''tests/integration/test_cli\.sh''',
+]

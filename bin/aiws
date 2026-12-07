@@ -1,0 +1,469 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# aiws — Arch AI Workstation bootstrap
+#
+# Instala, atualiza, verifica e diagnostica ferramentas de desenvolvimento
+# assistido por IA no Arch Linux a partir de um catálogo declarativo.
+# Execute 'aiws help' para ver os comandos.
+# ==============================================================================
+
+set -uo pipefail
+
+AIWS_VERSION="0.1.0"
+AIWS_ROOT="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+export AIWS_ROOT
+
+# shellcheck source=../lib/common.sh
+source "$AIWS_ROOT/lib/common.sh"
+# shellcheck source=../lib/detection.sh
+source "$AIWS_ROOT/lib/detection.sh"
+# shellcheck source=../lib/catalog.sh
+source "$AIWS_ROOT/lib/catalog.sh"
+# shellcheck source=../lib/downloads.sh
+source "$AIWS_ROOT/lib/downloads.sh"
+# shellcheck source=../lib/adapters.sh
+source "$AIWS_ROOT/lib/adapters.sh"
+# shellcheck source=../lib/reporting.sh
+source "$AIWS_ROOT/lib/reporting.sh"
+# shellcheck source=../lib/discovery.sh
+source "$AIWS_ROOT/lib/discovery.sh"
+# shellcheck source=../lib/ui.sh
+source "$AIWS_ROOT/lib/ui.sh"
+
+usage() {
+    cat <<EOF
+aiws $AIWS_VERSION — Arch AI Workstation
+
+Uso: aiws <comando> [opções] [ferramenta...]
+
+Comandos:
+  preflight            Verifica pré-requisitos (git, aws, node>=22, npm, python, pip, pipx)
+  list                 Lista ferramentas do catálogo e seus estados (--remote: versões disponíveis)
+  list profile         Lista os perfis: instalados, parciais e disponíveis para instalar
+  install [tool...]    Instala ferramentas selecionadas (por id, --only, --category, --profile ou --all)
+                       'aiws install --profile full' instala tudo que é elegível
+  update [tool...]     Atualiza ferramentas gerenciadas (padrão: todas instaladas)
+  verify [tool...]     Executa o comando de verificação de cada ferramenta instalada
+  doctor               Diagnóstico do ambiente (PATH, npm prefix, duplicatas, pacman, catálogo)
+  status               Resumo do ambiente
+  report               Gera relatório Markdown detalhado (inclui descoberta)
+  discover             Sugere ferramentas novas/descontinuadas (somente leitura)
+  backup-config        Cria backup das configurações que o aiws pode alterar
+  validate             Valida o catálogo (config/tools.ini + tools.d)
+  help                 Mostra esta ajuda
+
+Opções:
+  --dry-run            Mostra o que seria feito, sem alterar o sistema
+  --yes                Confirma automaticamente apenas operações seguras já descritas
+                       (nunca: AUR, scripts de integração que alteram config, substituição de arquivos)
+  --non-interactive    Nunca pergunta; o que exigir confirmação é pulado
+  --no-menu            (install) Não abre as caixas de seleção; pergunta etapa por etapa
+  --strict             Interrompe no primeiro pré-requisito ausente ou falha
+  --all                Seleciona todas as ferramentas elegíveis (exclui 'manual' e obsoletas)
+  --profile <a,b>      Seleciona por perfil (core, ia, ide, backend, golang, rust, frontend, mobile,
+                       devops, security, proxmox, writes, science, models-3d, gamedev, proxy; full = tudo
+                       elegível). Veja 'aiws list profile'.
+  --category <a,b>     Seleciona por categoria (ai_agents, ide, specification, node, python, go, rust, utilities, integrations, assets)
+  --only <a,b>         Seleciona somente estes ids
+  --exclude <a,b>      Remove estes ids da seleção
+  --remote             (list/status) consulta versões disponíveis nas fontes
+  --log-file <arq>     Grava log (com redação de segredos) neste arquivo
+  -v, --verbose        Saída detalhada
+  --version            Mostra a versão
+
+Exemplos:
+  aiws preflight
+  aiws install --profile core --dry-run
+  aiws install --profile backend       # caixas: ferramentas, depois provedores
+  aiws install claude-code spec-kit
+  aiws install --category node --yes
+  aiws update --exclude cursor-ide
+EOF
+}
+
+# --- Configuração: defaults.conf (somente chaves conhecidas, sem source/eval) ---
+load_defaults() {
+    local f line k v
+    for f in "$AIWS_ROOT/config/defaults.conf" "${XDG_CONFIG_HOME:-$HOME/.config}/aiws/aiws.conf"; do
+        [[ -r "$f" ]] || continue
+        while IFS= read -r line || [[ -n "$line" ]]; do
+            [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
+            [[ "$line" =~ ^[[:space:]]*([A-Z_]+)=\"?([^\"]*)\"?[[:space:]]*$ ]] || { log_warn "Linha ignorada em $f: $line"; continue; }
+            k="${BASH_REMATCH[1]}"; v="${BASH_REMATCH[2]}"
+            case "$k" in
+                AIWS_MIN_NODE|AIWS_MIN_PYTHON|AIWS_DEFAULT_PROFILE|AIWS_PROBE_TIMEOUT|AIWS_DOWNLOAD_TIMEOUT|AIWS_STRICT|AIWS_LOG_DIR)
+                    printf -v "$k" '%s' "$v" ;;
+                *) log_warn "Chave desconhecida em $f: $k" ;;
+            esac
+        done <"$f"
+    done
+}
+
+# --- Argumentos ---
+CMD=""
+declare -a POSITIONAL=()
+AIWS_SEL_ALL=0 AIWS_SEL_CATEGORY="" AIWS_SEL_ONLY="" AIWS_SEL_EXCLUDE="" AIWS_SEL_PROFILE="" AIWS_REMOTE=0
+AIWS_NO_MENU=0 AIWS_MENU_APPROVED=0
+
+need_arg() { [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || die "Opção $1 exige um valor"; }
+
+parse_args() {
+    while (($#)); do
+        case "$1" in
+            --dry-run) AIWS_DRY_RUN=1 ;;
+            --yes|-y) AIWS_YES=1 ;;
+            --non-interactive) AIWS_NON_INTERACTIVE=1 ;;
+            --no-menu) AIWS_NO_MENU=1 ;;
+            --strict) AIWS_STRICT=1 ;;
+            --all) AIWS_SEL_ALL=1 ;;
+            --remote) AIWS_REMOTE=1 ;;
+            --category) need_arg "$@"; AIWS_SEL_CATEGORY="$2"; shift ;;
+            --only) need_arg "$@"; AIWS_SEL_ONLY="$2"; shift ;;
+            --exclude) need_arg "$@"; AIWS_SEL_EXCLUDE="$2"; shift ;;
+            --profile) need_arg "$@"; AIWS_SEL_PROFILE="$2"; shift ;;
+            --log-file) need_arg "$@"; AIWS_LOG_FILE="$2"; shift ;;
+            -v|--verbose) AIWS_VERBOSE=1 ;;
+            --version) echo "aiws $AIWS_VERSION"; exit 0 ;;
+            -h|--help) CMD=help ;;
+            --) shift; POSITIONAL+=("$@"); break ;;
+            -*) die "Opção desconhecida: $1 (veja 'aiws help')" ;;
+            *) if [[ -z "$CMD" ]]; then CMD="$1"; else POSITIONAL+=("$1"); fi ;;
+        esac
+        shift
+    done
+    CMD="${CMD:-help}"
+}
+
+has_selection() {
+    ((${#POSITIONAL[@]})) || [[ "$AIWS_SEL_ALL" == 1 || -n "$AIWS_SEL_CATEGORY$AIWS_SEL_ONLY$AIWS_SEL_PROFILE" ]]
+}
+
+# Ordena a seleção respeitando 'depends' (dependências primeiro)
+order_by_deps() {
+    local -a in=("$@") out=()
+    declare -A placed=() inset=()
+    local id dep progress=1
+    for id in "${in[@]}"; do inset[$id]=1; done
+    while ((${#out[@]} < ${#in[@]})) && ((progress)); do
+        progress=0
+        for id in "${in[@]}"; do
+            [[ -n "${placed[$id]:-}" ]] && continue
+            local ready=1
+            for dep in ${AIWS_T[$id.depends]:+${AIWS_T[$id.depends]//,/ }}; do
+                [[ -n "${inset[$dep]:-}" && -z "${placed[$dep]:-}" ]] && ready=0
+            done
+            ((ready)) && { out+=("$id"); placed[$id]=1; progress=1; }
+        done
+    done
+    for id in "${in[@]}"; do [[ -z "${placed[$id]:-}" ]] && out+=("$id"); done
+    printf '%s\n' "${out[@]}"
+}
+
+# Normaliza --profile no shell principal (aliases, 'full', perfil desconhecido).
+# A seleção roda em subshell, onde um 'die' não encerraria o aiws.
+resolve_profile_selection() {
+    [[ -n "$AIWS_SEL_PROFILE" ]] || return 0
+    AIWS_SEL_PROFILE=$(aiws_profiles_resolve "$AIWS_SEL_PROFILE") || exit 1
+}
+
+# Caixas de seleção só com terminal interativo, várias ferramentas e seleção
+# por perfil/categoria/--all/--only (ids digitados já são uma escolha explícita).
+use_menu() {
+    (($1 > 1)) || return 1
+    ((${#POSITIONAL[@]} == 0)) || return 1
+    [[ "$AIWS_NO_MENU" != 1 && "$AIWS_NON_INTERACTIVE" != 1 && "$AIWS_YES" != 1 ]] || return 1
+    [[ -t 0 && -t 2 ]] || [[ -n "${AIWS_MENU_IN:-}" ]] || return 1
+    AIWS_MENU_APPROVED=1
+}
+
+select_tools() {
+    local -a sel
+    mapfile -t sel < <(aiws_catalog_select "${POSITIONAL[@]}")
+    ((${#sel[@]})) || return 0
+    order_by_deps "${sel[@]}"
+}
+
+acquire_lock() {
+    [[ "$AIWS_DRY_RUN" == 1 ]] && return 0
+    mkdir -p "$(aiws_state_dir)"
+    exec 9>"$(aiws_state_dir)/aiws.lock"
+    flock -n 9 || die "Outra execução do aiws está em andamento."
+}
+
+init_log() {
+    if [[ -z "$AIWS_LOG_FILE" && "$CMD" =~ ^(install|update)$ && "$AIWS_DRY_RUN" != 1 ]]; then
+        local d="${AIWS_LOG_DIR:-$(aiws_state_dir)/logs}"
+        d=$(_expand_home "$d")
+        mkdir -p "$d" && AIWS_LOG_FILE="$d/aiws-$CMD-$(date +%Y%m%d-%H%M%S).log"
+    fi
+    if [[ -n "$AIWS_LOG_FILE" ]]; then
+        mkdir -p "$(dirname "$AIWS_LOG_FILE")" 2>/dev/null
+        touch "$AIWS_LOG_FILE" && chmod 600 "$AIWS_LOG_FILE" || die "Não foi possível criar o log $AIWS_LOG_FILE"
+    fi
+}
+
+# Exibe o plano antes de executar (operações "previamente descritas")
+print_plan() {
+    local verb="$1"; shift
+    local id
+    log_section "Plano: $verb ${#} ferramenta(s)"
+    for id in "$@"; do
+        printf '  - %-22s %-14s %s\n' "$id" "${AIWS_T[$id.method]:-}" "${AIWS_T[$id.package]:-"${AIWS_T[$id.source]:-}"}"
+    done
+    [[ "$AIWS_DRY_RUN" == 1 ]] && log_info "Modo --dry-run: nenhuma alteração será feita."
+}
+
+# ------------------------------------------------------------------ comandos
+cmd_preflight() {
+    aiws_check_prereqs
+    aiws_print_prereqs
+    if aiws_prereqs_all_ok; then
+        log_ok "Pré-requisitos obrigatórios satisfeitos."
+    else
+        log_warn "Há pré-requisitos ausentes/incompatíveis. Ferramentas que dependem deles serão puladas."
+        log_warn "O aiws não instala Node/NVM, AWS CLI nem pipx automaticamente — veja docs/troubleshooting.md."
+        [[ "$AIWS_STRICT" == 1 ]] && return 1
+    fi
+    return 0
+}
+
+cmd_list() {
+    local -a ids=()
+    if [[ "${POSITIONAL[0]:-}" =~ ^(profile|profiles)$ ]]; then
+        ((${#POSITIONAL[@]} == 1)) || die "Uso: aiws list profile"
+        aiws_print_profiles
+        return 0
+    fi
+    has_selection && mapfile -t ids < <(aiws_catalog_select "${POSITIONAL[@]}")
+    aiws_print_list "$AIWS_REMOTE" "${ids[@]}"
+}
+
+cmd_install() {
+    local -a ids
+    if ! has_selection; then
+        if [[ -n "${AIWS_DEFAULT_PROFILE:-}" ]]; then
+            log_info "Nenhuma seleção informada; usando perfil padrão '${AIWS_DEFAULT_PROFILE}'."
+            AIWS_SEL_PROFILE="$AIWS_DEFAULT_PROFILE"
+            resolve_profile_selection
+        else
+            die "Informe ferramentas, --profile, --category, --only ou --all. Veja 'aiws list'."
+        fi
+    fi
+    mapfile -t ids < <(select_tools)
+    ((${#ids[@]})) || die "A seleção não corresponde a nenhuma ferramenta."
+    if use_menu "${#ids[@]}"; then
+        local -a chosen=()
+        aiws_menu_select chosen "${ids[@]}" || die "Cancelado." 2
+        ((${#chosen[@]})) || die "Nenhuma ferramenta marcada." 2
+        ids=("${chosen[@]}")
+    fi
+    cmd_preflight || die "Modo estrito: pré-requisitos não satisfeitos."
+    print_plan "instalar" "${ids[@]}"
+    if [[ "$AIWS_DRY_RUN" != 1 ]] && ! aiws_confirm "Prosseguir com ${#ids[@]} ferramenta(s)? (cada etapa sensível pedirá confirmação própria)" safe; then
+        die "Cancelado." 2
+    fi
+    if [[ "$AIWS_MENU_APPROVED" == 1 ]]; then
+        # O plano já foi marcado nas caixas e confirmado: etapas seguras e
+        # integrações que alteram config não perguntam de novo, uma a uma.
+        AIWS_YES=1
+        log_info "Seleção confirmada; só revisões de AUR e substituição de arquivos ainda perguntam."
+    fi
+    acquire_lock
+    local id
+    for id in "${ids[@]}"; do
+        aiws_tool_install "$id" || { aiws_print_summary; die "Modo estrito: abortando após falha em $id."; }
+    done
+    aiws_print_summary
+    aiws_results_ok
+}
+
+cmd_update() {
+    local -a ids
+    if has_selection; then mapfile -t ids < <(select_tools)
+    else
+        local id; ids=()
+        aiws_detect_parallel "${AIWS_TOOL_IDS[@]}"
+        for id in "${AIWS_TOOL_IDS[@]}"; do aiws_tool_detect "$id" && ids+=("$id"); done
+        AIWS_DET_CACHE=()
+    fi
+    ((${#ids[@]})) || { log_info "Nada para atualizar."; return 0; }
+    aiws_check_prereqs
+    print_plan "atualizar" "${ids[@]}"
+    acquire_lock
+    local id
+    for id in "${ids[@]}"; do aiws_tool_update "$id" || die "Modo estrito: abortando após falha em $id."; done
+    aiws_print_summary
+    aiws_results_ok
+}
+
+cmd_verify() {
+    local -a ids
+    local id out fail=0 checked=0
+    if has_selection; then mapfile -t ids < <(select_tools); else ids=("${AIWS_TOOL_IDS[@]}"); fi
+    log_section "Verificação"
+    for id in "${ids[@]}"; do
+        if ! aiws_tool_detect "$id"; then
+            has_selection && { printf '  %s[ausente]%s %s\n' "$C_RED" "$C_NC" "$id"; fail=1; }
+            continue
+        fi
+        checked=$((checked + 1))
+        if [[ "$AIWS_DET_HOW" == *"fora do PATH"* ]]; then
+            printf '  %s[PATH]%s    %-22s %s\n' "$C_YELLOW" "$C_NC" "$id" "${AIWS_DET_HOW#externo:}"
+            fail=1; continue
+        fi
+        if out=$(aiws_probe "${AIWS_T[$id.verify]:-}"); then
+            printf '  %s[ok]%s      %-22s %s\n' "$C_GREEN" "$C_NC" "$id" "$(head -n1 <<<"$out" | cut -c1-70)"
+        else
+            printf '  %s[falhou]%s  %-22s %s\n' "$C_RED" "$C_NC" "$id" "${AIWS_T[$id.verify]:-}"
+            log_info "   recuperação: ${AIWS_T[$id.recovery]:-"veja docs/troubleshooting.md"}"
+            fail=1
+        fi
+    done
+    log_info "$checked ferramenta(s) verificada(s)."
+    return $fail
+}
+
+cmd_doctor() {
+    local issues=0 b paths p
+    aiws_check_prereqs
+    aiws_print_prereqs
+    aiws_prereqs_all_ok || issues=$((issues + 1))
+
+    log_section "Ambiente"
+    [[ "$EUID" -eq 0 ]] && { log_error "Executando como root — rode o aiws como usuário comum."; issues=$((issues + 1)); }
+    if aiws_has npm; then
+        local prefix; prefix=$(npm prefix -g 2>/dev/null)
+        if [[ -w "$prefix" || -w "$prefix/lib/node_modules" ]]; then log_ok "npm prefix gravável pelo usuário: $prefix"
+        else log_error "npm prefix não gravável ($prefix) — não use sudo; use o Node do NVM"; issues=$((issues + 1)); fi
+        if [[ -d "$HOME/.npm" ]] && find "$HOME/.npm" -maxdepth 2 -user root -print -quit 2>/dev/null | grep -q .; then
+            log_error "Há arquivos de root em ~/.npm (sinal de 'sudo npm'). Corrija com: sudo chown -R $USER: ~/.npm"
+            issues=$((issues + 1))
+        fi
+    fi
+    for p in "$(aiws_bin_dir)" "$HOME/.opencode/bin" "$HOME/.kimi-code/bin"; do
+        [[ -d "$p" ]] || continue
+        if [[ ":$PATH:" == *":$p:"* ]]; then log_ok "PATH contém $p"
+        else log_warn "$p existe mas não está no PATH"; issues=$((issues + 1)); fi
+    done
+
+    log_section "Executáveis duplicados no PATH"
+    local dup=0
+    local -A seen_bin=()
+    local -a bins=()
+    for id in "${AIWS_TOOL_IDS[@]}"; do
+        for b in ${AIWS_T[$id.bin]:+${AIWS_T[$id.bin]//,/ }}; do
+            [[ -n "$b" ]] && seen_bin[$b]=1
+        done
+    done
+    mapfile -t bins < <(printf '%s\n' "${!seen_bin[@]}" | sort)
+    for b in "${bins[@]}"; do
+        paths=$(type -ap "$b" 2>/dev/null | awk '!seen[$0]++')
+        if (($(wc -l <<<"$paths") > 1)); then
+            log_warn "$b aparece mais de uma vez (o primeiro vence):"; sed 's/^/      /' <<<"$paths"; dup=1
+        fi
+    done
+    ((dup)) || log_ok "Nenhuma duplicata encontrada."
+
+    log_section "Sistema Arch"
+    if aiws_has checkupdates; then
+        local n; n=$(checkupdates 2>/dev/null | wc -l)
+        if ((n > 0)); then log_warn "$n atualização(ões) pendente(s). Rode 'sudo pacman -Syu' antes de instalar pacotes."
+        else log_ok "Sistema atualizado."; fi
+    else
+        log_info "Instale pacman-contrib para checar atualizações pendentes (checkupdates)."
+    fi
+    if [[ -n "$(_aur_helper)" ]]; then log_ok "AUR helper: $(_aur_helper)"; else log_info "Nenhum AUR helper (opcional)."; fi
+
+    log_section "Catálogo"
+    local errs
+    if errs=$(aiws_catalog_validate); then log_ok "${#AIWS_TOOL_IDS[@]} ferramentas válidas no catálogo."
+    else log_error "Catálogo com problemas:"; sed 's/^/      /' <<<"$errs"; issues=$((issues + 1)); fi
+
+    log_section "Diagnóstico"
+    if ((issues)); then log_warn "$issues problema(s) encontrado(s)."; return 1; fi
+    log_ok "Nenhum problema encontrado."
+}
+
+cmd_status() {
+    local id inst=0 ext=0 miss=0
+    aiws_check_prereqs
+    aiws_detect_parallel "${AIWS_TOOL_IDS[@]}"
+    for id in "${AIWS_TOOL_IDS[@]}"; do
+        if aiws_tool_detect "$id"; then
+            if [[ "$AIWS_DET_HOW" == externo:* ]]; then ext=$((ext + 1)); else inst=$((inst + 1)); fi
+        else miss=$((miss + 1)); fi
+    done
+    log_section "Status"
+    printf '  Pré-requisitos: %s\n' "$(aiws_prereqs_all_ok && echo OK || echo 'pendências (aiws preflight)')"
+    printf '  Node: %s via %s · Python: %s\n' "${AIWS_PREREQ_VERSION[node]:-ausente}" "$(aiws_node_manager)" "${AIWS_PREREQ_VERSION[python]:-ausente}"
+    printf '  Ferramentas: %d gerenciadas, %d instaladas externamente, %d ausentes (de %d)\n' "$inst" "$ext" "$miss" "${#AIWS_TOOL_IDS[@]}"
+    [[ -s "$(aiws_state_dir)/installs.tsv" ]] && printf '  Última instalação: %s\n' "$(tail -n1 "$(aiws_state_dir)/installs.tsv" | cut -f1,2)"
+    echo
+    aiws_print_list "$AIWS_REMOTE"
+}
+
+cmd_report() {
+    local out
+    aiws_check_prereqs
+    out="${POSITIONAL[0]:-$(aiws_state_dir)/reports/report-$(date +%Y%m%d-%H%M%S).md}"
+    mkdir -p "$(dirname "$out")"
+    log_info "Gerando relatório (consulta npm, PyPI, AUR e GitHub)..."
+    aiws_write_report "$out"
+    log_ok "Relatório: $out"
+}
+
+cmd_discover() { aiws_discovery_markdown; }
+
+cmd_validate() {
+    local errs
+    if errs=$(aiws_catalog_validate); then log_ok "Catálogo válido (${#AIWS_TOOL_IDS[@]} ferramentas)."
+    else printf '%s\n' "$errs"; return 1; fi
+}
+
+# Arquivos de configuração que integrações do aiws podem alterar.
+# Credenciais (ex.: ~/.claude/.credentials.json, ~/.aws/credentials) NUNCA são copiadas.
+AIWS_MANAGED_CONFIGS=(
+    "~/.claude/settings.json" "~/.claude/CLAUDE.md" "~/.claude/RTK.md" "~/.claude/skills/aiws"
+    "~/.claude/skills/writes" "~/.agents/skills/writes" "~/.gemini/config/skills/writes"
+    "~/.codex/AGENTS.md" "~/.codex/config.toml" "~/.gemini/settings.json" "~/.gemini/GEMINI.md"
+    "~/.gemini/config/config.json" "~/.gemini/config/import_manifest.json"
+    "~/.config/opencode" "~/.npmrc" "~/.local/bin/px-start" "~/.local/bin/aws-refresh" "~/.local/bin/devin"
+)
+
+cmd_backup_config() {
+    local p n=0
+    AIWS_BACKUP_TS=$(date +%Y%m%d-%H%M%S); export AIWS_BACKUP_TS
+    log_section "Backup de configurações"
+    for p in "${AIWS_MANAGED_CONFIGS[@]}"; do
+        p=$(_expand_home "$p")
+        [[ -e "$p" ]] || continue
+        aiws_backup_path "$p" && n=$((n + 1))
+    done
+    log_ok "$n item(ns) copiados para $(aiws_state_dir)/backups/$AIWS_BACKUP_TS"
+}
+
+main() {
+    parse_args "$@"
+    [[ "$CMD" == help ]] && { usage; return 0; }
+    [[ "$EUID" -eq 0 && "$CMD" =~ ^(install|update|backup-config)$ ]] && die "Não execute o aiws como root. Ele chama sudo apenas quando necessário."
+    load_defaults
+    init_log
+    aiws_catalog_load "$AIWS_ROOT"
+    resolve_profile_selection
+    case "$CMD" in
+        preflight) cmd_preflight ;;
+        list) cmd_list ;;
+        install) cmd_install ;;
+        update) cmd_update ;;
+        verify) cmd_verify ;;
+        doctor) cmd_doctor ;;
+        status) cmd_status ;;
+        report) cmd_report ;;
+        discover) cmd_discover ;;
+        validate) cmd_validate ;;
+        backup-config) cmd_backup_config ;;
+        *) log_error "Comando desconhecido: $CMD"; usage; return 2 ;;
+    esac
+}
+
+main "$@"

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# stub do npm: registra chamadas e simula instalações globais em $HOME/.npm-global
+echo "npm $*" >>"${STUB_LOG:-/dev/null}"
+G="$HOME/.npm-global"; M="$G/installed"
+key() { printf '%s' "$1" | tr '/@' '__'; }
+case "$1" in
+    --version) echo "10.9.0" ;;
+    prefix) mkdir -p "$G/lib/node_modules"; echo "$G" ;;
+    ls)
+        pkg="${*: -1}"
+        if [[ -f "$M/$(key "$pkg")" ]]; then printf '{"dependencies":{"%s":{"version":"1.0.0"}}}\n' "$pkg"; else echo '{}'; exit 1; fi ;;
+    install)
+        pkg="${*: -1}"; pkg="${pkg%@latest}"
+        mkdir -p "$M"; touch "$M/$(key "$pkg")" ;;
+    view) echo "1.0.0" ;;
+esac
+exit 0

@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# stub: qualquer uso de sudo durante os testes é registrado e falha
+echo "SUDO $*" >>"${STUB_LOG:-/dev/null}"
+exit 99

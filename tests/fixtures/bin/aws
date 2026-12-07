@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# stub da AWS CLI
+echo "aws $*" >>"${STUB_LOG:-/dev/null}"
+case "$*" in
+    --version) echo "aws-cli/2.30.0 Python/3.13.0 Linux/6 exe/x86_64" ;;
+    "configure list-profiles") printf 'default\nsso-dev\n' ;;
+    "configure get sso_session --profile sso-dev") echo "minha-sessao" ;;
+    "configure get"*) exit 1 ;;
+    "sts get-caller-identity --profile default"*) exit 255 ;;
+    "sts get-caller-identity --profile sso-dev"*) [[ -f "$HOME/.sso-ok" ]] && { echo arn:aws:sts::000000000000:assumed-role/x; exit 0; }; exit 255 ;;
+    "sso login --profile sso-dev"*) touch "$HOME/.sso-ok" ;;
+    "configure export-credentials --profile sso-dev --format env") echo "export AWS_ACCESS_KEY_ID=ASIAEXAMPLEEXAMPLE00" ;;
+esac
+exit 0

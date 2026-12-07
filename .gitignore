@@ -1,0 +1,12 @@
+# Saídas locais
+/dist/
+*.log
+*.tmp
+.DS_Store
+# Python (scripts de skills)
+__pycache__/
+*.pyc
+# Editores
+.vscode/
+.idea/
+*.swp

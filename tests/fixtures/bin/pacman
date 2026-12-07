@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# stub do pacman: nada instalado; 'code' existe no repo extra
+echo "pacman $*" >>"${STUB_LOG:-/dev/null}"
+case "$1" in
+    -Q) exit 1 ;;
+    -Si) [[ "$2" == code ]] && { printf 'Repository      : extra\nName            : code\nVersion         : 1.0-1\n'; exit 0; }; exit 1 ;;
+esac
+exit 0
