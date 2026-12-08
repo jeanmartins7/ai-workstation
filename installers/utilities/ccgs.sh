@@ -47,11 +47,14 @@ do_install() {
         aiws_run git clone --quiet "$REPO_URL" "$MIRROR" || return 1
     fi
     # A tag precisa apontar para o commit auditado: uma tag movida no upstream não passa.
-    local got
-    got=$(git -C "$MIRROR" rev-parse --verify --quiet "refs/tags/$tag^{commit}")
-    if [[ "$got" != "$PINNED_REF" ]]; then
-        log_error "A tag $tag aponta para ${got:-nada}, não para o commit auditado $PINNED_REF"
-        return 1
+    # Em dry-run o clone não acontece, então não há o que verificar.
+    if [[ "${AIWS_DRY_RUN:-0}" != 1 ]]; then
+        local got
+        got=$(git -C "$MIRROR" rev-parse --verify --quiet "refs/tags/$tag^{commit}")
+        if [[ "$got" != "$PINNED_REF" ]]; then
+            log_error "A tag $tag aponta para ${got:-nada}, não para o commit auditado $PINNED_REF"
+            return 1
+        fi
     fi
     aiws_run git -C "$MIRROR" -c advice.detachedHead=false checkout --quiet --force "$PINNED_REF" || return 1
 
