@@ -604,6 +604,37 @@ motor Rust, o WASM, benchmarks, notebooks e a base RAG.
 - Sobreposição: a skill `modelagem-3d-sculta` (claude.ai) cobre o mesmo motor; com
   as duas ativas, podem disputar o gatilho.
 
+### gamedev (template Claude Code Game Studios)
+
+**ccgs** (Donchitos/Claude-Code-Game-Studios, tag `v1.3.0` =
+`abc0de79d6ceb0b5d7aa693945849b3937afbe6a`, MIT). Auditado com a skill-guard em
+2026-12-08. É um template por projeto (49 agentes, 79 skills, 18 hooks, 54 scripts):
+nada é copiado para `~/.claude`. As skills chamam `$CLAUDE_PROJECT_DIR/.claude/scripts`
+e `.claude/docs`, e nomes como `code-review`, `help`, `settings`, `start` e
+`changelog` sombreariam comandos globais, por isso não viram `git_skill`. O instalador
+fixa a tag e recusa o checkout se ela não apontar para o commit auditado.
+
+- Scanner em `.claude/`: HIGH 1, MEDIUM 35, LOW 20. Todos falsos positivos:
+  `docs/setup-requirements.md:136` (`PERM-BYPASS`) avisa contra `bypassPermissions`;
+  `Bash(sudo *)` (`settings.json:116`) está na lista `deny`; os blocos `hooks` de
+  `settings.json` só valem dentro do projeto e chamam scripts de `.claude/hooks`;
+  comentários HTML são notas de templates; `<system>`/`System:` é "sistema de jogo",
+  não marcador de papel; o `curl | bash` é o instalador oficial do Claude Code na
+  documentação.
+- Hooks (SessionStart, PreToolUse, PostToolUse, Notification, PreCompact, Stop,
+  Subagent*): validam commits, pushes, leituras e escritas, registram agentes e
+  avisam via notificação local. `settings.json` nega `rm -rf`, `git push --force`,
+  `git reset --hard`, `git clean -f`, `sudo`, `chmod 777` e leitura/escrita de `.env`.
+- Rede: `hooks/update-check.sh` consulta `api.github.com/repos/.../releases/latest`;
+  `scripts/vendor-three.sh` baixa three.js do jsDelivr só sob pedido. Nenhum envio
+  de dados do usuário.
+- Credenciais: sem acesso a `~/.ssh`, tokens, rc files, cron ou systemd.
+  `scripts/references-save.sh` lê o log local da sessão em `~/.claude/projects/` só
+  para extrair imagens coladas (base64 decodificado para arquivo, nunca executado).
+  Sem Unicode invisível nem blobs base64.
+- Para atualizar: revise `git diff abc0de7..<novo>` com o mesmo checklist e troque
+  `PINNED_TAG` e `PINNED_REF` em `installers/utilities/ccgs.sh`.
+
 ### Catalogados como `manual` (fora de perfis e de `--all`)
 
 - **spring-ai-agent-utils** (spring-ai-community, `3c9d5dc`, Apache-2.0): biblioteca

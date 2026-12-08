@@ -5,7 +5,7 @@
 # É um template de projeto, não um plugin global: agentes, skills, hooks e
 # settings.json vivem no .claude/ de cada jogo. Copiá-lo para ~/.claude
 # aplicaria o estúdio a todas as sessões, então o aiws só:
-#   1. mantém um espelho git em ~/.local/share/aiws/ccgs, na última release;
+#   1. mantém um espelho git em ~/.local/share/aiws/ccgs, na release auditada;
 #   2. instala ~/.local/bin/ccgs-new, que cria projetos a partir do espelho.
 #
 # Ações: installed | available | install | update
@@ -18,6 +18,10 @@ AIWS_ROOT="${AIWS_ROOT:-$(cd "$(dirname "$(readlink -f "$0")")/../.." && pwd)}"
 source "$AIWS_ROOT/lib/common.sh"
 
 REPO_URL="https://github.com/Donchitos/Claude-Code-Game-Studios.git"
+# Release auditada com a skill-guard (docs/security.md). Para atualizar, revise o
+# diff entre o commit antigo e o novo e troque as duas linhas juntas.
+PINNED_TAG="v1.3.0"
+PINNED_REF="abc0de79d6ceb0b5d7aa693945849b3937afbe6a"
 MIRROR="$(aiws_data_dir)/ccgs"
 CMD_SRC="$AIWS_ROOT/assets/ccgs-new.sh"
 CMD_DST="$(aiws_bin_dir)/ccgs-new"
@@ -27,18 +31,14 @@ installed() {
     git -C "$MIRROR" describe --tags --exact-match 2>/dev/null || git -C "$MIRROR" rev-parse --short HEAD
 }
 
-# Última tag de release (vX.Y.Z) publicada no GitHub
+# Release fixada (auditada), não a última publicada
 available() {
-    aiws_has git || return 1
-    git ls-remote --tags --refs "$REPO_URL" 2>/dev/null \
-        | sed -n 's#.*refs/tags/##p' | grep -E '^v?[0-9]+(\.[0-9]+)*$' | sort -V | tail -n1
+    echo "$PINNED_TAG"
 }
 
 do_install() {
     aiws_has git || { log_error "git não encontrado no PATH"; return 1; }
-    local tag
-    tag=$(available)
-    [[ -n "$tag" ]] || { log_error "Nenhuma tag de release encontrada em $REPO_URL"; return 1; }
+    local tag="$PINNED_TAG"
 
     if [[ -d "$MIRROR/.git" ]]; then
         aiws_run git -C "$MIRROR" fetch --quiet --tags --force origin || return 1
@@ -46,7 +46,14 @@ do_install() {
         aiws_run mkdir -p "$(dirname "$MIRROR")" || return 1
         aiws_run git clone --quiet "$REPO_URL" "$MIRROR" || return 1
     fi
-    aiws_run git -C "$MIRROR" -c advice.detachedHead=false checkout --quiet --force "$tag" || return 1
+    # A tag precisa apontar para o commit auditado: uma tag movida no upstream não passa.
+    local got
+    got=$(git -C "$MIRROR" rev-parse --verify --quiet "refs/tags/$tag^{commit}")
+    if [[ "$got" != "$PINNED_REF" ]]; then
+        log_error "A tag $tag aponta para ${got:-nada}, não para o commit auditado $PINNED_REF"
+        return 1
+    fi
+    aiws_run git -C "$MIRROR" -c advice.detachedHead=false checkout --quiet --force "$PINNED_REF" || return 1
 
     if [[ -e "$CMD_DST" ]] && ! cmp -s "$CMD_SRC" "$CMD_DST"; then
         log_warn "$CMD_DST existe e difere do asset do aiws."
