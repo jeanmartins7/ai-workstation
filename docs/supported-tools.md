@@ -97,6 +97,7 @@ Integrações com agentes: [integrations/spec-kit/README.md](../integrations/spe
 | science-<skill>-… | 10 skills de K-Dense-AI/scientific-agent-skills (`4c84072`). Catálogo em `config/tools.d/science.ini` | idem |
 | models-3d-sculta-claude / -codex / -opencode / -agy | skill sculta de wrong-nebula/sculta (`c2d1aa9`, GPL-3.0). Catálogo em `config/tools.d/models-3d.ini` | clone fixado em `ref` + cópia só de `SKILL.md` e `LICENSE` (`skill_include`) |
 | models-3d-sculta-mcp-claude / -agy | MCP do Sculta (eval, inspect, tx, export), motor 3D em WASM | `claude mcp add --scope user sculta -- npx -y -p sculta-3d@0.4.6 sculta-mcp` / `agy mcp add sculta -- …` |
+| models-3d-tripo-mcp-claude | MCP remoto do Tripo AI (texto/imagem para 3D, assets e canvases do Tripo Studio); serviço proprietário, login OAuth, consome créditos | `claude mcp add --scope user --transport http tripo https://msapi.tripo3d.ai/mcp`; só Claude Code (`mcp_url`) |
 | spring-ai-agent-utils, get-shit-done | biblioteca Java por projeto; framework com hooks | `manual`: o aiws mostra o procedimento e não instala |
 | ccgs | template Claude Code Game Studios (por projeto, não altera `~/.claude`) | espelha a release auditada (v1.3.0) em `~/.local/share/aiws/ccgs` e instala `ccgs-new <dir>` |
 
