@@ -131,7 +131,7 @@ Perfis agrupam ferramentas por domínio. Combine vários com vírgula
 | `proxmox` | skills proxmox-ops e proxmox-hardening nos 4 agentes (subconjunto de `devops`) |
 | `writes` | skill `writes` no Claude Code, Codex, OpenCode e Antigravity |
 | `science` | 10 skills de dados e escrita científica (EDA, estatística, scikit-learn, Polars, Matplotlib, seaborn, revisão de literatura) nos 4 agentes |
-| `models-3d` | skill `sculta` (modelagem 3D headless: CAD, engrenagens, booleanas, export .glb/.step/.3mf/.stl) nos 4 agentes e MCP do Sculta (`sculta-3d@0.4.6`, WASM) no Claude Code e no Antigravity CLI |
+| `models-3d` | skill `sculta` (modelagem 3D headless: CAD, engrenagens, booleanas, export .glb/.step/.3mf/.stl) nos 4 agentes e MCP do Sculta (`sculta-3d@0.4.6`, WASM) no Claude Code e no Antigravity CLI, e MCP remoto do Tripo AI (texto/imagem para 3D, OAuth) no Claude Code |
 | `gamedev` | CCGS (estúdio de jogos) e skills de Blender/3D |
 | `proxy` | px-proxy e px-start (proxy corporativo NTLM/Kerberos) |
 | `full` | instalação automática de tudo que é elegível, igual a `--all` (exclui `manual` e obsoletas) |

@@ -604,6 +604,18 @@ motor Rust, o WASM, benchmarks, notebooks e a base RAG.
 - Sobreposição: a skill `modelagem-3d-sculta` (claude.ai) cobre o mesmo motor; com
   as duas ativas, podem disputar o gatilho.
 
+**Tripo MCP** (`https://msapi.tripo3d.ai/mcp`, Tripo AI). Serviço proprietário e
+remoto, sem código para auditar; só no Claude Code, em escopo user.
+
+- Dados: prompts, imagens enviadas e modelos gerados ficam nos servidores da Tripo.
+  Não envie imagens ou textos confidenciais.
+- OAuth no primeiro uso (`/mcp`). Escopos pedidos: `asset:read`, `asset:download`,
+  `asset:upload`, `asset:create`, `asset:edit`, `task:read`, `task:cancel`,
+  `canvas:read`, `canvas:edit`, `canvas:run`, `canvas:delete`, `billing:read` e
+  `offline_access` (refresh token guardado pelo Claude Code).
+- Custo: cada geração consome créditos da conta. Revogue o acesso na conta Tripo ao
+  remover o MCP.
+
 ### gamedev (template Claude Code Game Studios)
 
 **ccgs** (Donchitos/Claude-Code-Game-Studios, tag `v1.3.0` =

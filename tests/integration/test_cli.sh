@@ -486,6 +486,9 @@ test_new_skill_profiles_target_every_agent() {
     done
     assert_eq "$(grep -c '^ref = c2d1aa94b5be42c4445678d0114efd30eaaed51a$' "$AIWS_ROOT/config/tools.d/models-3d.ini")" 4 "refs fixados em models-3d"
     assert_eq "$(grep -c '^mcp_command = npx -y -p sculta-3d@0.4.6 sculta-mcp$' "$AIWS_ROOT/config/tools.d/models-3d.ini")" 2 "MCP sculta com versão fixa"
+    # Tripo: MCP remoto (HTTP) só no Claude Code
+    out=$(aiws install --only models-3d-tripo-mcp-claude --dry-run --non-interactive 2>&1) || fail "dry-run tripo falhou: $out"
+    assert_contains "$out" "claude mcp add --scope user --transport http tripo https://msapi.tripo3d.ai/mcp"
     # Biblioteca Java e GSD: catalogados como manual, fora de perfis e de --all
     load_libs
     aiws_catalog_load "$AIWS_ROOT" 2>/dev/null
